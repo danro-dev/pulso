@@ -94,38 +94,20 @@ class MainActivity : AppCompatActivity() {
                 view: WebView,
                 request: WebResourceRequest
             ): WebResourceResponse? = assetLoader.shouldInterceptRequest(request.url)
-
-            override fun onPageFinished(view: WebView, url: String) {
-                super.onPageFinished(view, url)
-                val shim = """
-                    (function(){
-                      if (window.__TAURI__) return;
-                      var seq = 0, pending = {};
-                      window.__pulsoResolve = function(id, ok, payload) {
-                        var p = pending[id];
-                        if (!p) return;
-                        delete pending[id];
-                        if (ok) p.resolve(payload); else p.reject(new Error(payload));
-                      };
-                      window.__TAURI__ = {
-                        core: {
-                          invoke: function(name, payload) {
-                            return new Promise(function(resolve, reject) {
-                              var id = ++seq;
-                              pending[id] = { resolve: resolve, reject: reject };
-                              window.PulsoAndroid.call(id, name, JSON.stringify(payload || {}));
-                            });
-                          }
-                        }
-                      };
-                    })();
-                """.trimIndent()
-                view.evaluateJavascript(shim, null)
-            }
         }
 
+        repo.sampleSpeed()
         webView.loadUrl("https://appassets.androidplatform.net/assets/ui/index.html")
         sampler.scheduleWithFixedDelay({ repo.sampleSpeed() }, 1, 1, TimeUnit.SECONDS)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::webView.isInitialized) {
+            webView.post {
+                webView.evaluateJavascript("window.__pulsoRefresh && window.__pulsoRefresh()", null)
+            }
+        }
     }
 
     private fun startVpnService() {

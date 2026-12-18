@@ -50,6 +50,7 @@ const I18N = {
     route_Túnel: 'Tunnel',
     route_VPN: 'VPN',
     route_Local: 'Local',
+    route_Mobile: 'Mobile',
     prev: 'Previous',
     next: 'Next',
     recordsRange: 'Records {a}–{b}',
@@ -247,6 +248,7 @@ const I18N = {
     aboutRepo: 'Repository',
     monitorUnavailable: 'Monitor unavailable',
     monitorHelp: 'On Windows check the PulsoAgent scheduled task. On Linux check pulso.service and membership in the pulso group.',
+    monitorHelpAndroid: 'Grant Usage Access in Android Settings or restart Pulse on this device.',
     reconnect: 'Reconnect',
     startingMonitor: 'Starting monitor…',
     details: 'Details',
@@ -322,6 +324,7 @@ const I18N = {
     route_Túnel: 'Túnel',
     route_VPN: 'VPN',
     route_Local: 'Local',
+    route_Mobile: 'Datos móviles',
     prev: 'Anterior',
     next: 'Siguiente',
     recordsRange: 'Registros {a}–{b}',
@@ -519,6 +522,7 @@ const I18N = {
     aboutRepo: 'Repositorio',
     monitorUnavailable: 'Monitor no disponible',
     monitorHelp: 'En Windows comprueba la tarea PulsoAgent. En Linux revisa pulso.service y el acceso del usuario al grupo pulso.',
+    monitorHelpAndroid: 'Concede Acceso de uso en Ajustes de Android o reinicia Pulse en este dispositivo.',
     reconnect: 'Volver a conectar',
     startingMonitor: 'Iniciando la monitorización…',
     details: 'Detalles',
@@ -816,6 +820,7 @@ async function hydrateAppIcons(list) {
 const routeMeta = {
   VPN: ['vpn', 'var(--vpn)', 'lock'],
   Directo: ['direct', 'var(--blue)', 'globe'],
+  Mobile: ['ok', 'var(--green)', 'zap'],
   'Sin determinar': ['local', 'var(--mut)', ''],
   Local: ['local', 'var(--line)', 'server'],
   'Túnel': ['tunnel', 'var(--tunnel)', 'shieldCheck']
@@ -826,7 +831,30 @@ function routeLabel(r) {
   if (r === 'Túnel') return t('route_Túnel');
   if (r === 'VPN') return t('route_VPN');
   if (r === 'Local') return t('route_Local');
+  if (r === 'Mobile') return t('route_Mobile');
   return r;
+}
+
+function createAndroidBridge() {
+  if (!window.PulsoAndroid) return null;
+  let seq = 0;
+  const pending = {};
+  window.__pulsoResolve = (id, ok, payload) => {
+    const p = pending[id];
+    if (!p) return;
+    delete pending[id];
+    if (ok) p.resolve(payload);
+    else p.reject(new Error(payload));
+  };
+  return {
+    invoke(name, payload) {
+      return new Promise((resolve, reject) => {
+        const id = ++seq;
+        pending[id] = { resolve, reject };
+        window.PulsoAndroid.call(id, name, JSON.stringify(payload || {}));
+      });
+    }
+  };
 }
 
 const state = { view: 'home', app: 0, period: 'today', filter: '', route: '', q: '', op: -1, offset: 0, path: '' };
@@ -834,7 +862,7 @@ const tableState = {};
 const tableRegistry = {};
 const viewCache = {};
 let data, settings = {}, lastSettings = {}, lastBlockedCount = 0, revision = 0, search = '', appFilter = 'all', appSort = 'total', timer, tipLock = false;
-const native = window.__TAURI__?.core;
+const native = window.__TAURI__?.core || createAndroidBridge();
 
 function esc(v) {
   return String(v ?? '').replace(/[<>&'"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&#39;', '"': '&quot;' }[c]));
@@ -1078,7 +1106,7 @@ function flowTable(extra = '') {
 }
 
 function home() {
-  const internet = (data.routes || []).filter(x => ['VPN', 'Directo', 'Sin determinar'].includes(x.route));
+  const internet = (data.routes || []).filter(x => ['VPN', 'Directo', 'Mobile', 'Sin determinar'].includes(x.route));
   const rx = sum(internet, 'rx'), tx = sum(internet, 'tx'), netTotal = rx + tx;
   const vpnBytes = total((data.routes || []).find(x => x.route === 'VPN') || {});
   const vpnPct = netTotal ? Math.round(100 * vpnBytes / netTotal) : 0;
@@ -1088,7 +1116,8 @@ function home() {
   const list = (data.countries || []).filter(c => c.country);
   const maxC = Math.max(1, ...list.map(total));
   const blockedN = data.blocked_count ?? (data.apps || []).filter(a => a.blocked).length;
-  const allRoutes = ['VPN', 'Directo', 'Sin determinar', 'Local', 'Túnel'];
+  const hasMobile = settings.platform === 'android' || (data.routes || []).some(x => x.route === 'Mobile');
+  const allRoutes = hasMobile ? ['Directo', 'Mobile', 'VPN', 'Local'] : ['VPN', 'Directo', 'Sin determinar', 'Local', 'Túnel'];
   const allRouteSum = Math.max(1, sum(data.routes || [], 'rx') + sum(data.routes || [], 'tx'));
 
   return `<div class="kpiGrid">
@@ -1615,7 +1644,7 @@ async function refresh() {
     $('#health .dot').className = 'dot off';
     $('#liveChip').hidden = true;
     $('#banner').innerHTML = '';
-    main.innerHTML = `<section><h2>${t('monitorUnavailable')}</h2><p>${esc(err)}</p><p>${t('monitorHelp')}</p><button type="button" class="primary" data-retry="1">${t('reconnect')}</button></section>`;
+    main.innerHTML = `<section><h2>${t('monitorUnavailable')}</h2><p>${esc(err)}</p><p>${window.PulsoAndroid ? t('monitorHelpAndroid') : t('monitorHelp')}</p><button type="button" class="primary" data-retry="1">${t('reconnect')}</button></section>`;
   } finally {
     if (seq === revision) $('#reload').classList.remove('spin');
   }
@@ -1864,6 +1893,7 @@ document.addEventListener('keydown', e => {
   }
 });
 
+window.__pulsoRefresh = refresh;
 refresh();
 setInterval(() => {
   if (!document.hidden && !tipLock && !$('#question').open && ['home', 'apps', 'alerts'].includes(state.view) && !state.offset && !main.contains(document.activeElement) && !window.getSelection().toString()) {

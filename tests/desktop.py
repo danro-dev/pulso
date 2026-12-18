@@ -254,6 +254,61 @@ with sync_playwright() as pw:
         page.screenshot(path=str(root / 'target' / 'mobile.png'))
         assert not errors, errors
         assert page.evaluate('document.body.scrollWidth<=innerWidth'), 'Horizontal overflow detected'
+
+        android_fixture = dict(
+            version='0.1.0',
+            commit='c50e9b3',
+            blocked_count=0,
+            apps=[
+                dict(id=101, name='YouTube', path='com.google.android.youtube', rx=420000000, tx=18000000, mode=0, blocked=0, routes='Directo, Mobile', status='', reason=''),
+                dict(id=102, name='WhatsApp', path='com.whatsapp', rx=85000000, tx=24000000, mode=0, blocked=0, routes='Mobile', status='', reason=''),
+            ],
+            routes=[
+                dict(route='Directo', rx=420000000, tx=18000000),
+                dict(route='Mobile', rx=85000000, tx=24000000),
+            ],
+            interfaces=[
+                dict(name='Wi-Fi', route='Directo', rx=420000000, tx=18000000),
+                dict(name='Mobile Data', route='Mobile', rx=85000000, tx=24000000),
+            ],
+            countries=[],
+            flows=[],
+            alerts=[],
+            files=[],
+            packets=[],
+            months=[],
+            samples=[dict(ts=now - 1, rx=120000, tx=24000), dict(ts=now, rx=240000, tx=48000)],
+            settings=[
+                dict(key='platform', value='android'),
+                dict(key='needsUsagePerm', value='1'),
+                dict(key='vpnActive', value='0'),
+                dict(key='sensor', value='Android TrafficStats (boot)'),
+                dict(key='fileSensor', value='VpnService · standby'),
+                dict(key='riskCount', value='0'),
+                dict(key='started', value=str(now - 60)),
+            ],
+            issues=[],
+            disk=0,
+            now=now,
+            analysis=analysis,
+        )
+        apage = browser.new_page(viewport=dict(width=390, height=844))
+        apage.set_default_timeout(4000)
+        aerrors = []
+        apage.on('pageerror', lambda e: aerrors.append(str(e)))
+        apage.add_init_script(
+            "window.PulsoAndroid={call:(id,name,payload)=>{const data="
+            + json.dumps(android_fixture)
+            + ";const res=name==='app_icons'?{}:data;setTimeout(()=>window.__pulsoResolve(id,true,res),0);}};"
+        )
+        apage.goto((root / 'ui/index.html').as_uri())
+        apage.wait_for_selector('.kpiGrid')
+        apage.wait_for_selector('[data-android-cmd="open_usage_settings"]')
+        assert 'Monitor unavailable' not in apage.content()
+        apage.screenshot(path=str(root / 'target' / 'android-sim.png'))
+        assert not aerrors, aerrors
+        assert apage.evaluate('document.body.scrollWidth<=innerWidth'), 'Android horizontal overflow detected'
+
         print('UI OK')
     finally:
         browser.close()

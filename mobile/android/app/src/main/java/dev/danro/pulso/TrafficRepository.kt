@@ -5,6 +5,7 @@ import android.app.usage.NetworkStats
 import android.app.usage.NetworkStatsManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -40,7 +41,7 @@ class TrafficRepository(
     private val startedTs = System.currentTimeMillis() / 1000L
 
     @Volatile
-    private var updateStatus = "Al día"
+    private var updateStatus = "Up to date"
     @Volatile
     private var updateAvailable = "0"
     @Volatile
@@ -117,11 +118,13 @@ class TrafficRepository(
         return cal.timeInMillis to end
     }
 
-    private fun queryAppsTraffic(period: String): List<AppTraffic> {
+    private fun queryAppsTraffic(period: String, blockedSet: Set<String>): List<AppTraffic> {
         val pm = context.packageManager
         val map = HashMap<Int, AppTraffic>()
         val nsm = context.getSystemService(Context.NETWORK_STATS_SERVICE) as? NetworkStatsManager
-        if (nsm != null && hasUsagePermission()) {
+        val hasPerm = hasUsagePermission()
+
+        if (nsm != null && hasPerm) {
             val (startMs, endMs) = periodRange(period)
             val bucket = NetworkStats.Bucket()
             @Suppress("DEPRECATION")
@@ -159,7 +162,57 @@ class TrafficRepository(
                 }
             }
         }
-        return map.values.filter { it.total > 0 }.sortedByDescending { it.total }
+
+        // Fallback & enrichment: include installed user apps via TrafficStats per-UID counters
+        val installed = try {
+            pm.getInstalledApplications(PackageManager.GET_META_DATA)
+        } catch (_: Exception) {
+            emptyList()
+        }
+        for (ai in installed) {
+            val isUserApp = (ai.flags and ApplicationInfo.FLAG_SYSTEM) == 0 ||
+                (ai.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+            val isBlocked = blockedSet.contains(ai.packageName)
+            if (!isUserApp && !isBlocked) continue
+
+            val existing = map[ai.uid]
+            if (existing == null) {
+                val uidRx = if (!hasPerm) TrafficStats.getUidRxBytes(ai.uid).coerceAtLeast(0L) else 0L
+                val uidTx = if (!hasPerm) TrafficStats.getUidTxBytes(ai.uid).coerceAtLeast(0L) else 0L
+                if (uidRx + uidTx > 0 || isBlocked || !hasPerm) {
+                    val label = try {
+                        pm.getApplicationLabel(ai).toString()
+                    } catch (_: Exception) {
+                        ai.packageName
+                    }
+                    map[ai.uid] = AppTraffic(
+                        uid = ai.uid,
+                        pkg = ai.packageName,
+                        name = label,
+                        wifiRx = uidRx,
+                        wifiTx = uidTx
+                    )
+                }
+            }
+        }
+
+        return map.values
+            .filter { it.total > 0 || blockedSet.contains(it.pkg) || !hasPerm }
+            .sortedWith(
+                compareByDescending<AppTraffic> { blockedSet.contains(it.pkg) }
+                    .thenByDescending { it.total }
+                    .thenBy { it.name.lowercase(Locale.US) }
+            )
+    }
+
+    private fun resolvePackageByAppId(appId: Int): String? {
+        val pm = context.packageManager
+        val installed = try {
+            pm.getInstalledApplications(0)
+        } catch (_: Exception) {
+            emptyList()
+        }
+        return installed.firstOrNull { (it.packageName.hashCode() and 0x7FFFFFFF) == appId }?.packageName
     }
 
     private fun queryMonthlyHistory(): JSONArray {
@@ -243,9 +296,7 @@ class TrafficRepository(
             "report" -> buildReport(req)
             "block", "restore" -> {
                 val appId = req.optInt("app", 0)
-                val apps = queryAppsTraffic("all")
-                val target = apps.firstOrNull { (it.pkg.hashCode() and 0x7FFFFFFF) == appId }
-                val pkg = target?.pkg ?: req.optString("path", "")
+                val pkg = resolvePackageByAppId(appId) ?: req.optString("path", "")
                 if (pkg.isNotEmpty()) {
                     val cur = prefs.getStringSet("blocked_packages", emptySet())?.toMutableSet() ?: mutableSetOf()
                     if (cmd == "block") cur.add(pkg) else cur.remove(pkg)
@@ -293,11 +344,11 @@ class TrafficRepository(
 
     private fun checkRollingManifest() {
         try {
-            updateStatus = "Comprobando actualizaciones..."
+            updateStatus = "Checking for updates..."
             val conn = (URL("https://github.com/danro-dev/pulso/releases/download/latest/latest.json").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8000
                 readTimeout = 8000
-                setRequestProperty("User-Agent", "Pulso-Android/${BuildConfig.VERSION_NAME}")
+                setRequestProperty("User-Agent", "Pulse-Android/${BuildConfig.VERSION_NAME}")
             }
             val text = conn.inputStream.bufferedReader().use { it.readText() }
             val json = JSONObject(text)
@@ -317,9 +368,9 @@ class TrafficRepository(
             val local = BuildConfig.PULSO_COMMIT
             val newer = remoteCommit.isNotEmpty() && local != "dev" && !remoteCommit.startsWith(local, true) && !local.startsWith(remoteCommit, true)
             updateAvailable = if (newer) "1" else "0"
-            updateStatus = if (newer) "Disponible: $remoteVer ($remoteShort)" else "Actualizado"
+            updateStatus = if (newer) "Available: $remoteVer ($remoteShort)" else "Up to date"
         } catch (_: Exception) {
-            updateStatus = "Error al comprobar"
+            updateStatus = "Error checking updates"
         }
     }
 
@@ -327,8 +378,10 @@ class TrafficRepository(
         val now = System.currentTimeMillis() / 1000L
         val period = req.optString("period", "today")
         val view = req.optString("view", "home")
+        val appFilter = req.optInt("app", 0)
         val blockedSet = prefs.getStringSet("blocked_packages", emptySet()) ?: emptySet()
-        val traffic = queryAppsTraffic(period)
+        val hasPerm = hasUsagePermission()
+        val traffic = queryAppsTraffic(period, blockedSet)
 
         val appsArr = JSONArray()
         var wifiRx = 0L
@@ -342,9 +395,9 @@ class TrafficRepository(
             cellRx += a.cellRx
             cellTx += a.cellTx
             val route = when {
-                a.wifiRx + a.wifiTx > 0 && a.cellRx + a.cellTx > 0 -> "Directo, Túnel"
-                a.wifiRx + a.wifiTx > 0 -> "Directo"
-                else -> "Túnel"
+                a.wifiRx + a.wifiTx > 0 && a.cellRx + a.cellTx > 0 -> "Directo, Mobile"
+                a.cellRx + a.cellTx > 0 -> "Mobile"
+                else -> "Directo"
             }
             appsArr.put(
                 JSONObject()
@@ -356,21 +409,25 @@ class TrafficRepository(
                     .put("mode", 0)
                     .put("blocked", if (blockedSet.contains(a.pkg)) 1 else 0)
                     .put("routes", route)
-                    .put("status", if (blockedSet.contains(a.pkg)) "Cortafuegos VPN local" else "")
+                    .put("status", if (blockedSet.contains(a.pkg)) "Local VPN firewall" else "")
                     .put("reason", "")
             )
         }
 
         val routesArr = JSONArray()
             .put(JSONObject().put("route", "Directo").put("rx", wifiRx).put("tx", wifiTx))
-            .put(JSONObject().put("route", "Túnel").put("rx", cellRx).put("tx", cellTx))
+            .put(JSONObject().put("route", "Mobile").put("rx", cellRx).put("tx", cellTx))
+
+        val interfacesArr = JSONArray()
+            .put(JSONObject().put("name", "Wi-Fi").put("route", "Directo").put("rx", wifiRx).put("tx", wifiTx))
+            .put(JSONObject().put("name", "Mobile Data").put("route", "Mobile").put("rx", cellRx).put("tx", cellTx))
 
         val settingsArr = JSONArray()
             .put(JSONObject().put("key", "platform").put("value", "android"))
-            .put(JSONObject().put("key", "needsUsagePerm").put("value", if (hasUsagePermission()) "0" else "1"))
+            .put(JSONObject().put("key", "needsUsagePerm").put("value", if (hasPerm) "0" else "1"))
             .put(JSONObject().put("key", "vpnActive").put("value", if (PulsoVpnService.isRunning.get()) "1" else "0"))
-            .put(JSONObject().put("key", "sensor").put("value", if (hasUsagePermission()) "Android NetworkStatsManager" else "Permiso pendiente"))
-            .put(JSONObject().put("key", "fileSensor").put("value", if (PulsoVpnService.isRunning.get()) "VpnService · cortafuegos activo" else "VpnService · en espera"))
+            .put(JSONObject().put("key", "sensor").put("value", if (hasPerm) "Android NetworkStatsManager" else "Android TrafficStats (boot)"))
+            .put(JSONObject().put("key", "fileSensor").put("value", if (PulsoVpnService.isRunning.get()) "VpnService · firewall active" else "VpnService · standby"))
             .put(JSONObject().put("key", "riskCount").put("value", blockedSet.size.toString()))
             .put(JSONObject().put("key", "started").put("value", startedTs.toString()))
             .put(JSONObject().put("key", "years").put("value", prefs.getInt("years", 2).toString()))
@@ -388,14 +445,25 @@ class TrafficRepository(
         for (s in speedSamples) samplesArr.put(s)
 
         val flowsArr = JSONArray()
-        for (f in BlockedFlowStore.flows) flowsArr.put(f)
+        for (f in BlockedFlowStore.flows) {
+            if (appFilter == 0 || f.optInt("app") == appFilter) flowsArr.put(f)
+        }
 
         val alertsArr = JSONArray()
-        for (al in BlockedFlowStore.alerts) alertsArr.put(al)
+        for (al in BlockedFlowStore.alerts) {
+            if (appFilter == 0 || al.optInt("app") == appFilter) alertsArr.put(al)
+        }
+
+        val packetsArr = JSONArray()
+        if (appFilter > 0) {
+            for (p in BlockedFlowStore.packets) {
+                if (p.optInt("app") == appFilter) packetsArr.put(p)
+            }
+        }
 
         val findings = JSONArray()
         val scores = JSONArray()
-        for (a in traffic.take(15)) {
+        for (a in traffic.take(20)) {
             val ratio = if (a.total > 0) ((a.tx * 100) / a.total).toInt() else 0
             val score = if (ratio >= 65 && a.tx > 5_000_000L) 60 else if (blockedSet.contains(a.pkg)) 75 else 10
             if (ratio >= 65 && a.tx > 5_000_000L) {
@@ -405,9 +473,9 @@ class TrafficRepository(
                         .put("kind", "upload_ratio")
                         .put("app_id", a.pkg.hashCode() and 0x7FFFFFFF)
                         .put("app_name", a.name)
-                        .put("title", "Subida elevada en ${a.name}")
-                        .put("detail", "Proporción alta de datos enviados frente a recibidos en este período.")
-                        .put("metric", "$ratio% subida")
+                        .put("title", "High upload ratio in ${a.name}")
+                        .put("detail", "Elevated outgoing traffic compared to downloads in this period.")
+                        .put("metric", "$ratio% upload")
                 )
             }
             scores.put(
@@ -432,35 +500,71 @@ class TrafficRepository(
             )
         }
 
+        val totalProtoBytes = BlockedFlowStore.protoBytes.values.sum().coerceAtLeast(1L)
+        val protosArr = JSONArray()
+        for ((p, b) in BlockedFlowStore.protoBytes.entries.sortedByDescending { it.value }) {
+            protosArr.put(
+                JSONObject()
+                    .put("proto", p)
+                    .put("rx", 0)
+                    .put("tx", b)
+                    .put("total", b)
+                    .put("flows", 0)
+                    .put("share_pct", ((b * 1000.0 / totalProtoBytes).toInt() / 10.0))
+            )
+        }
+
+        val portsArr = JSONArray()
+        for ((pk, b) in BlockedFlowStore.portBytes.entries.sortedByDescending { it.value }.take(8)) {
+            val parts = pk.split('/')
+            val portNum = parts.getOrNull(0)?.toIntOrNull() ?: 0
+            val proto = parts.getOrNull(1) ?: "TCP"
+            portsArr.put(
+                JSONObject()
+                    .put("port", portNum)
+                    .put("proto", proto)
+                    .put("service", if (portNum == 443) "HTTPS" else if (portNum == 80) "HTTP" else if (portNum == 53) "DNS" else "Port $portNum")
+                    .put("cleartext", portNum == 80)
+                    .put("rx", 0)
+                    .put("tx", b)
+                    .put("total", b)
+                    .put("flows", 0)
+            )
+        }
+
+        val decodedArr = JSONArray()
+        for (h in BlockedFlowStore.decodedHosts) decodedArr.put(h)
+
         val analysis = JSONObject()
             .put(
                 "summary",
                 JSONObject()
                     .put("findings_count", findings.length())
-                    .put("cleartext_bytes", 0)
+                    .put("cleartext_bytes", BlockedFlowStore.portBytes["80/TCP"] ?: 0L)
                     .put("cleartext_pct", 0)
                     .put("unique_ips", BlockedFlowStore.flows.size)
-                    .put("unique_ports", 0)
-                    .put("decoded_count", 0)
+                    .put("unique_ports", BlockedFlowStore.portBytes.size)
+                    .put("decoded_count", decodedArr.length())
             )
-            .put("protocols", JSONArray())
-            .put("top_ports", JSONArray())
+            .put("protocols", protosArr)
+            .put("top_ports", portsArr)
             .put("findings", findings)
             .put("app_scores", scores)
             .put("top_endpoints", JSONArray())
-            .put("decoded_hosts", JSONArray())
+            .put("decoded_hosts", decodedArr)
 
         return JSONObject()
             .put("version", BuildConfig.VERSION_NAME)
             .put("commit", BuildConfig.PULSO_COMMIT.take(7))
+            .put("blocked_count", blockedSet.size)
             .put("apps", appsArr)
             .put("routes", routesArr)
-            .put("interfaces", JSONArray())
+            .put("interfaces", interfacesArr)
             .put("countries", JSONArray())
             .put("flows", flowsArr)
             .put("alerts", alertsArr)
             .put("files", JSONArray())
-            .put("packets", JSONArray())
+            .put("packets", packetsArr)
             .put("samples", samplesArr)
             .put("settings", settingsArr)
             .put("issues", JSONArray())
