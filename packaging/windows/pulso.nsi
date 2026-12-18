@@ -1,7 +1,7 @@
 Unicode true
 !include MUI2.nsh
 !include x64.nsh
-Name "Pulso"
+Name "Pulse"
 OutFile "..\..\dist\Pulso-Windows-x64.exe"
 RequestExecutionLevel admin
 InstallDir "$PROGRAMFILES64\Pulso"
@@ -11,9 +11,9 @@ InstallDir "$PROGRAMFILES64\Pulso"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
-!insertmacro MUI_LANGUAGE "Spanish"
+!insertmacro MUI_LANGUAGE "English"
 Function .onInit
- MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Pulso registrará la actividad de red y los accesos a archivos del equipo durante dos años por defecto. Iniciará un monitor con Windows y consultará las listas de Spamhaus y DB-IP. Puede bloquear aplicaciones automáticamente. Requiere WebView2. Los datos se conservan al desinstalar." /SD IDOK IDOK +2
+ MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Pulse records network activity and file access on this device for two years by default. It starts a background monitor with Windows and queries Spamhaus and DB-IP lists. It can block applications automatically. Requires WebView2. Local data is preserved on uninstall." /SD IDOK IDOK +2
  Abort
 FunctionEnd
 Section "Pulso"
@@ -31,19 +31,19 @@ Section "Pulso"
  File "..\..\target\release\pulso.exe"
  File "..\..\target\release\pulso-agent.exe"
  WriteUninstaller "$INSTDIR\Uninstall.exe"
- WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pulso" "DisplayName" "Pulso"
+ WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pulso" "DisplayName" "Pulse"
  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pulso" "DisplayVersion" "0.1.0"
  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pulso" "Publisher" "danro-dev"
  WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pulso" "NoModify" 1
  WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pulso" "NoRepair" 1
  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pulso" "UninstallString" '"$INSTDIR\Uninstall.exe"'
  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pulso" "DisplayIcon" "$INSTDIR\pulso.exe"
- CreateShortcut "$SMPROGRAMS\Pulso.lnk" "$INSTDIR\pulso.exe"
- CreateShortcut "$SMSTARTUP\Pulso Notificaciones.lnk" "$INSTDIR\pulso.exe" "--notify"
+ CreateShortcut "$SMPROGRAMS\Pulse.lnk" "$INSTDIR\pulso.exe"
+ CreateShortcut "$SMSTARTUP\Pulse Tray.lnk" "$INSTDIR\pulso.exe" "--notify"
  nsExec::ExecToLog '"$1" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\setup.ps1"'
  Pop $0
  StrCmp $0 0 done
- MessageBox MB_ICONSTOP "Error al iniciar Pulso. Revisa la tarea PulsoAgent." /SD IDOK
+ MessageBox MB_ICONSTOP "Failed to start Pulse. Check the PulsoAgent scheduled task." /SD IDOK
  SetErrorLevel 2
  Abort
  done:
@@ -59,6 +59,8 @@ Section "Uninstall"
  StrCmp $0 0 cleanup
  Abort
  cleanup:
+ Delete "$SMPROGRAMS\Pulse.lnk"
+ Delete "$SMSTARTUP\Pulse Tray.lnk"
  Delete "$SMPROGRAMS\Pulso.lnk"
  Delete "$SMSTARTUP\Pulso Notificaciones.lnk"
  Delete "$INSTDIR\pulso.exe"

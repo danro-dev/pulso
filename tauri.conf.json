@@ -1,5 +1,5 @@
 {
-  "productName": "Pulso",
+  "productName": "Pulse",
   "version": "0.1.0",
   "identifier": "dev.danro.pulso",
   "build": {
@@ -11,7 +11,7 @@
       {
         "label": "main",
         "visible": false,
-        "title": "Pulso",
+        "title": "Pulse",
         "width": 1210,
         "height": 825,
         "minWidth": 780,

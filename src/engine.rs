@@ -334,6 +334,7 @@ impl Engine {
         }
         let tx = db.unchecked_transaction()?;
         let mut totals: HashMap<Key, (i64, i64)> = HashMap::new();
+        let mut seen_files: HashSet<(i64, i64, u32, i64, u8)> = HashSet::new();
         for (ts, event) in batch {
             match event {
                 Event::Refresh => self.initialized = false,
@@ -359,8 +360,10 @@ impl Engine {
                         self.paths.insert(file, fid);
                         fid
                     };
-                    tx.prepare_cached("INSERT INTO files VALUES(?,?,?,?,?)")?
-                        .execute(params![ts, id, pid, fid, op])?;
+                    if seen_files.insert((ts, id, pid, fid, op)) {
+                        tx.prepare_cached("INSERT INTO files VALUES(?,?,?,?,?)")?
+                            .execute(params![ts, id, pid, fid, op])?;
+                    }
                 }
                 #[cfg(windows)]
                 Event::Packet(p) => {

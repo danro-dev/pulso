@@ -647,6 +647,25 @@ tbody tr[data-app]:hover { background: var(--line); cursor: pointer; }
 .mcpCard button { width: 100%; margin-top: auto; }
 .mcpCode { margin-top: 12px; }
 .mcpCode summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--mut); padding: 4px 0; }
+.aboutCard .aboutHead { display: flex; align-items: center; gap: 14px; }
+.aboutCard .aboutLogo {
+  width: 52px;
+  height: 52px;
+  border-radius: 15px;
+  flex-shrink: 0;
+  box-shadow: 0 8px 20px #0d2d6b47;
+}
+.aboutMeta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.aboutMeta > div {
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--line) 55%, transparent);
+}
 .empty { text-align: center; padding: 28px 12px; color: var(--mut); }
 .mono, code { font: 12px/1.5 Consolas, "Cascadia Mono", monospace; overflow-wrap: anywhere; }
 .hexDump {

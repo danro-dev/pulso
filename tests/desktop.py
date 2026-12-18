@@ -215,6 +215,14 @@ with sync_playwright() as pw:
                 page.click('[data-op="1"]')
             if view == 'settings':
                 assert page.locator('#period').is_hidden()
+                assert page.locator('#title').inner_text() == 'Settings'
+                assert page.locator('.aboutCard h2').inner_text() == 'About Pulse'
+                page.wait_for_selector('#langSelect')
+                page.select_option('#langSelect', 'es')
+                assert page.locator('#title').inner_text() == 'Ajustes'
+                assert page.locator('.aboutCard h2').inner_text() == 'Acerca de Pulse'
+                page.select_option('#langSelect', 'en')
+                assert page.locator('#title').inner_text() == 'Settings'
                 page.wait_for_selector('#copyMcp')
                 page.wait_for_selector('[data-copy-prompt="chatgpt"]')
                 page.wait_for_selector('[data-copy-prompt="claude"]')

@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Pulso
-Comment=Tráfico y conexiones por aplicación
+Name=Pulse
+Comment=Per-application network traffic and activity monitor
 Exec=/usr/bin/pulso
 Icon=pulso
 Terminal=false

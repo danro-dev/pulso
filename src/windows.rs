@@ -64,6 +64,7 @@ pub fn start(bus: Bus) {
         .build();
     let tx = bus.clone();
     let mut names: HashMap<usize, String> = HashMap::new();
+    let mut last_file: (u32, usize, u8, i64) = (0, 0, 0, 0);
     let files = Provider::kernel(&FILE_IO_PROVIDER)
         .add_callback(move |record, locator| {
             let op = record.opcode();
@@ -98,24 +99,34 @@ pub fn start(bus: Bus) {
             if pid == std::process::id() {
                 return;
             }
-            let path = names
+            let Some(path) = names
                 .get(&obj)
                 .or_else(|| ptr("FileKey").and_then(|f| names.get(&f)))
                 .cloned()
-                .unwrap_or_else(|| "Ruta desconocida".into());
-            if path.to_ascii_lowercase().contains(r"\programdata\pulso\") {
+            else {
+                return;
+            };
+            let low = path.to_ascii_lowercase();
+            if low.contains(r"\programdata\pulso\")
+                || low.starts_with(r"\device\namedpipe\")
+                || low.starts_with(r"\device\afd")
+                || low.starts_with(r"\device\condrv")
+                || low.starts_with(r"\device\mup\")
+            {
                 return;
             }
-            tx.send(Event::File(
-                pid,
-                path,
-                match op {
-                    64 => 0,
-                    67 => 1,
-                    68 => 2,
-                    _ => 3,
-                },
-            ));
+            let op_code = match op {
+                64 => 0,
+                67 => 1,
+                68 => 2,
+                _ => 3,
+            };
+            let ts_sec = now();
+            if last_file == (pid, obj, op_code, ts_sec) {
+                return;
+            }
+            last_file = (pid, obj, op_code, ts_sec);
+            tx.send_file(pid, path, op_code);
         })
         .build();
     std::thread::spawn(move || {

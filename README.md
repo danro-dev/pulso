@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="icons/icon.png" alt="Pulso" width="96" height="96">
+<img src="icons/icon.png" alt="Pulse" width="96" height="96">
 
-# Pulso
+# Pulse
 
-**Monitor local de tráfico de red, destinos y actividad de archivos por aplicación para Windows y Linux.**
+**Local per-application network, destination &amp; activity monitor for Windows, Linux &amp; Android (EN/ES UI).**
 
 [![Desktop Build](https://github.com/danro-dev/pulso/actions/workflows/build.yml/badge.svg)](https://github.com/danro-dev/pulso/actions/workflows/build.yml)
 ![Rust](https://img.shields.io/badge/Rust-2021-orange?logo=rust)

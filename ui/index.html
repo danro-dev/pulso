@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pulso</title>
+<title>Pulse</title>
 <link rel="stylesheet" href="style.css">
 <script defer src="world.js"></script>
 <script defer src="app.js"></script>
@@ -16,46 +16,44 @@
     <linearGradient id="logoBg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#07142b"/><stop offset="52%" stop-color="#0d2d6b"/><stop offset="100%" stop-color="#1454a8"/></linearGradient>
     <radialGradient id="logoCyan" cx="18%" cy="16%" r="65%"><stop offset="0%" stop-color="#14e8d2" stop-opacity="0.62"/><stop offset="100%" stop-color="#14e8d2" stop-opacity="0"/></radialGradient>
     <radialGradient id="logoIndigo" cx="86%" cy="88%" r="65%"><stop offset="0%" stop-color="#5b4ef7" stop-opacity="0.62"/><stop offset="100%" stop-color="#5b4ef7" stop-opacity="0"/></radialGradient>
-    <linearGradient id="logoWave" x1="0%" y1="50%" x2="100%" y2="50%"><stop offset="0%" stop-color="#2ef2dc"/><stop offset="45%" stop-color="#ffffff"/><stop offset="100%" stop-color="#8fd3ff"/></linearGradient>
+    <linearGradient id="logoWave" x1="0%" y1="50%" x2="100%" y2="50%"><stop offset="0%" stop-color="#2ef2dc"/><stop offset="48%" stop-color="#e8fbff"/><stop offset="100%" stop-color="#7cc7ff"/></linearGradient>
   </defs>
-  <rect x="20" y="20" width="472" height="472" rx="112" fill="url(#logoBg)"/>
-  <rect x="20" y="20" width="472" height="472" rx="112" fill="url(#logoCyan)"/>
-  <rect x="20" y="20" width="472" height="472" rx="112" fill="url(#logoIndigo)"/>
-  <circle cx="256" cy="256" r="190" fill="none" stroke="#fff" stroke-opacity="0.08" stroke-width="4"/>
-  <path d="M92 264 H158 L206 144 L264 366 L316 206 L354 264 H420" fill="none" stroke="url(#logoWave)" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="92" cy="264" r="16" fill="#2ef2dc"/>
-  <circle cx="420" cy="264" r="16" fill="#8fd3ff"/>
+  <rect x="20" y="20" width="472" height="472" rx="124" fill="url(#logoBg)"/>
+  <rect x="20" y="20" width="472" height="472" rx="124" fill="url(#logoCyan)"/>
+  <rect x="20" y="20" width="472" height="472" rx="124" fill="url(#logoIndigo)"/>
+  <rect x="22" y="22" width="468" height="468" rx="122" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="4"/>
+  <path d="M84 264 C118 264 134 264 150 264 C174 264 184 162 208 162 C232 162 246 356 270 356 C294 356 306 196 330 196 C352 196 364 264 388 264 C404 264 414 264 428 264" fill="none" stroke="url(#logoWave)" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
-<div><span>Pulso</span><small class="logoSub">Monitor local</small></div>
+<div><span>Pulse</span><small class="logoSub" id="logoSub">Local monitor</small></div>
 </div>
-<nav id="nav" aria-label="Navegación"></nav>
+<nav id="nav" aria-label="Navigation"></nav>
 <div class="asideFoot">
-<button id="theme" class="ghost" type="button"><span class="btnIcon" id="themeIcon"></span><span id="themeText">Tema</span></button>
-<div id="health" role="status"><span class="dot"></span><span id="healthText">Conectando…</span></div>
+<button id="theme" class="ghost" type="button"><span class="btnIcon" id="themeIcon"></span><span id="themeText">Theme</span></button>
+<div id="health" role="status"><span class="dot"></span><span id="healthText">Connecting…</span></div>
 </div>
 </aside>
 <main>
 <header>
 <div class="headTitle">
-<div class="over" id="context">ESTE EQUIPO</div>
-<h1 id="title">Resumen</h1>
+<div class="over" id="context">THIS DEVICE</div>
+<h1 id="title">Overview</h1>
 </div>
 <div class="headControls">
 <div class="liveChip" id="liveChip" aria-live="polite" hidden><span class="dot live"></span><span id="liveSpeed"></span></div>
-<div class="segmented" id="period" role="group" aria-label="Período">
-<button type="button" data-period="today" aria-pressed="true">Hoy</button>
-<button type="button" data-period="week" aria-pressed="false">7 días</button>
-<button type="button" data-period="month" aria-pressed="false">Mes</button>
-<button type="button" data-period="year" aria-pressed="false">Año</button>
-<button type="button" data-period="all" aria-pressed="false">Todo</button>
+<div class="segmented" id="period" role="group" aria-label="Period">
+<button type="button" data-period="today" aria-pressed="true">Today</button>
+<button type="button" data-period="week" aria-pressed="false">7 days</button>
+<button type="button" data-period="month" aria-pressed="false">Month</button>
+<button type="button" data-period="year" aria-pressed="false">Year</button>
+<button type="button" data-period="all" aria-pressed="false">All</button>
 </div>
-<button id="reload" type="button" aria-label="Actualizar datos" title="Actualizar (R)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
+<button id="reload" type="button" aria-label="Refresh data" title="Refresh (R)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
 </div>
 </header>
 <div id="banner"></div>
-<div id="content"><section>Consultando el monitor local…</section></div>
+<div id="content"><section>Querying local monitor…</section></div>
 </main>
-<dialog id="question"><h2></h2><p></p><div class="end"><button id="cancel" type="button">Cancelar</button><button id="confirm" class="primary" type="button">Confirmar</button></div></dialog>
+<dialog id="question"><h2></h2><p></p><div class="end"><button id="cancel" type="button">Cancel</button><button id="confirm" class="primary" type="button">Confirm</button></div></dialog>
 <div id="tip" class="tip" hidden></div>
 <div id="toast" role="status" hidden></div>
 </body>

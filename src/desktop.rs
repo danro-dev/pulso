@@ -125,26 +125,26 @@ fn main() {
                 });
             }
 
-            let open_item = MenuItem::with_id(app, "open", "Abrir Pulso", true, None::<&str>)?;
+            let open_item = MenuItem::with_id(app, "open", "Open Pulse", true, None::<&str>)?;
             let status_item = MenuItem::with_id(
                 app,
                 "status",
-                "Monitor activo en segundo plano",
+                "Monitor active in background",
                 false,
                 None::<&str>,
             )?;
             let sep = PredefinedMenuItem::separator(app)?;
             let update_item =
-                MenuItem::with_id(app, "update", "Buscar actualizaciones", true, None::<&str>)?;
+                MenuItem::with_id(app, "update", "Check for updates", true, None::<&str>)?;
             let quit_item =
-                MenuItem::with_id(app, "quit", "Salir de la bandeja", true, None::<&str>)?;
+                MenuItem::with_id(app, "quit", "Quit from tray", true, None::<&str>)?;
             let menu = Menu::with_items(
                 app,
                 &[&open_item, &status_item, &sep, &update_item, &quit_item],
             )?;
 
             let mut tray_builder = TrayIconBuilder::with_id("pulso-tray")
-                .tooltip("Pulso · Monitor de red activo")
+                .tooltip("Pulse · Network monitor active")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id().as_ref() {
@@ -205,8 +205,8 @@ fn main() {
                                 let _ = handle
                                     .notification()
                                     .builder()
-                                    .title("Pulso · Actividad de riesgo")
-                                    .body(v["text"].as_str().unwrap_or("Revisa la cuarentena"))
+                                    .title("Pulse · Risk activity")
+                                    .body(v["text"].as_str().unwrap_or("Check Quarantine"))
                                     .show();
                                 let _ = pulso::call(serde_json::json!({"cmd":"seen","id":id}));
                             }
@@ -223,19 +223,19 @@ fn main() {
                                         .map_or(0, |a| a.iter().filter(|x| x["blocked"] == 1).count());
                                     if blocked > 0 {
                                         (
-                                            format!("Pulso · {apps} apps · {blocked} bloqueada(s)"),
-                                            format!("Monitor activo · {apps} apps · {blocked} bloq."),
+                                            format!("Pulse · {apps} apps · {blocked} blocked"),
+                                            format!("Monitor active · {apps} apps · {blocked} blocked"),
                                         )
                                     } else {
                                         (
-                                            format!("Pulso · {apps} apps · Monitor activo"),
-                                            format!("Monitor activo · {apps} apps"),
+                                            format!("Pulse · {apps} apps · Monitor active"),
+                                            format!("Monitor active · {apps} apps"),
                                         )
                                     }
                                 }
                                 Err(_) => (
-                                    "Pulso · Servicio sin conexión".to_string(),
-                                    "Servicio sin conexión".to_string(),
+                                    "Pulse · Service offline".to_string(),
+                                    "Service offline".to_string(),
                                 ),
                             };
                         let _ = tray.set_tooltip(Some(tip));

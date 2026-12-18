@@ -236,7 +236,7 @@ class PulsoVpnService : VpnService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(CHANNEL_ID) == null) {
             val ch = NotificationChannel(
                 CHANNEL_ID,
-                "Pulso · Cortafuegos y monitor",
+                "Pulse · Firewall & monitor",
                 NotificationManager.IMPORTANCE_LOW
             )
             nm.createNotificationChannel(ch)
@@ -252,10 +252,10 @@ class PulsoVpnService : VpnService() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_warning)
-            .setContentTitle("Pulso · Cortafuegos local activo")
+            .setContentTitle("Pulse · Local firewall active")
             .setContentText(
-                if (count > 0) "$count aplicación(es) aislada(s) sin acceso a Internet"
-                else "Monitorizando en segundo plano sin root"
+                if (count > 0) "$count app(s) isolated from Internet"
+                else "Monitoring in background without root"
             )
             .setOngoing(true)
             .setContentIntent(pi)

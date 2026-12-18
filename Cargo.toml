@@ -2,7 +2,7 @@
 name = "pulso"
 version = "0.1.0"
 edition = "2021"
-description = "Monitor local de tráfico y actividad por aplicación"
+description = "Local per-application network and activity monitor"
 authors = ["danro-dev"]
 repository = "https://github.com/danro-dev/pulso"
 default-run = "pulso"

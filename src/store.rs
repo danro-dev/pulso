@@ -6,12 +6,15 @@ pub fn open(path: &Path) -> Result<Connection> {
     db.busy_timeout(Duration::from_secs(5))?;
     db.execute_batch("
     PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;
+    PRAGMA cache_size=-16000; PRAGMA temp_store=MEMORY; PRAGMA mmap_size=134217728;
     CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS apps(id INTEGER PRIMARY KEY,path TEXT UNIQUE NOT NULL,name TEXT NOT NULL,mode INTEGER NOT NULL DEFAULT 0,blocked INTEGER NOT NULL DEFAULT 0,reason TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT '');
     CREATE TABLE IF NOT EXISTS flows(ts INTEGER NOT NULL,app INTEGER NOT NULL,pid INTEGER,service TEXT,local TEXT,src INTEGER,ip TEXT,port INTEGER,proto TEXT,route TEXT,country TEXT,rx INTEGER,tx INTEGER);
     CREATE INDEX IF NOT EXISTS ftime ON flows(ts);
     CREATE INDEX IF NOT EXISTS fapp ON flows(app,ts);
+    CREATE INDEX IF NOT EXISTS froute ON flows(route,ts);
     CREATE TABLE IF NOT EXISTS daily(day TEXT,app INTEGER,route TEXT,rx INTEGER,tx INTEGER,PRIMARY KEY(day,app,route)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS daily_app ON daily(app,day);
     CREATE TABLE IF NOT EXISTS adapters(ts INTEGER,name TEXT,route TEXT,rx INTEGER,tx INTEGER);
     CREATE INDEX IF NOT EXISTS adtime ON adapters(ts);
     CREATE TABLE IF NOT EXISTS paths(id INTEGER PRIMARY KEY,path TEXT NOT NULL UNIQUE);
@@ -24,6 +27,13 @@ pub fn open(path: &Path) -> Result<Connection> {
     CREATE TABLE IF NOT EXISTS exceptions(app INTEGER,ip TEXT,until INTEGER,PRIMARY KEY(app,ip));
     CREATE TABLE IF NOT EXISTS issues(ts INTEGER,note TEXT);
     ")?;
+    Ok(db)
+}
+pub fn open_readonly(path: &Path) -> Result<Connection> {
+    let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let db = Connection::open_with_flags(path, flags)?;
+    db.busy_timeout(Duration::from_secs(2))?;
+    db.execute_batch("PRAGMA query_only=ON; PRAGMA cache_size=-8000; PRAGMA temp_store=MEMORY;")?;
     Ok(db)
 }
 pub fn get(db: &Connection, key: &str, default: &str) -> String {
@@ -111,21 +121,56 @@ pub fn report(db: &Connection, req: &Value) -> Result<Value> {
         .earliest()
         .map(|t| t.timestamp())
         .unwrap_or_default();
-    let overview=rows(db,"SELECT a.*,coalesce(sum(d.rx),0) rx,coalesce(sum(d.tx),0) tx,group_concat(DISTINCT d.route) routes FROM apps a LEFT JOIN daily d ON a.id=d.app AND d.day>=?1 GROUP BY a.id HAVING rx+tx>0 OR a.blocked OR a.mode OR a.id=?2 ORDER BY a.blocked DESC,coalesce(sum(d.rx+d.tx),0) DESC",params![start,id])?;
-    let routes=rows(db,"SELECT route,sum(rx) rx,sum(tx) tx FROM daily WHERE day>=?1 AND (?2=0 OR app=?2) GROUP BY route",params![start,id])?;
-    let months=rows(db,"SELECT substr(day,1,7) month,sum(rx) rx,sum(tx) tx FROM daily WHERE (?1=0 OR app=?1) AND route IN ('Directo','VPN','Sin determinar') GROUP BY month ORDER BY month DESC",[id])?;
-    let samples=rows(db,"SELECT ts,sum(rx) rx,sum(tx) tx FROM flows WHERE ts>=?1 AND (?2=0 OR app=?2) AND route IN ('Directo','VPN','Sin determinar') GROUP BY ts ORDER BY ts",params![now()-60,id])?;
-    let interfaces=rows(db,"SELECT name,route,sum(rx) rx,sum(tx) tx FROM adapters WHERE ts>=? GROUP BY name,route ORDER BY sum(rx+tx) DESC",[day])?;
-    let alerts=rows(db,"SELECT e.*,a.name,a.path,a.blocked,a.status,x.until FROM alerts e JOIN apps a ON e.app=a.id LEFT JOIN exceptions x ON x.app=e.app AND x.ip=e.ip WHERE (?1=0 OR e.app=?1) ORDER BY e.id DESC LIMIT 100",[id])?;
+    let view = req["view"].as_str().unwrap_or("");
     let issues = rows(db, "SELECT * FROM issues ORDER BY rowid DESC LIMIT 8", [])?;
     let settings = rows(db, "SELECT * FROM settings", [])?;
-    let mut result = json!({"apps":overview,"routes":routes,"months":months,"samples":samples,"interfaces":interfaces,"alerts":alerts,"settings":settings,"issues":issues,"now":now()});
-    let view = req["view"].as_str().unwrap_or("");
+    let blocked_count: i64 = db
+        .query_row("SELECT count(*) FROM apps WHERE blocked=1", [], |r| r.get(0))
+        .unwrap_or(0);
+    let mut result = json!({
+        "apps": [],
+        "routes": [],
+        "months": [],
+        "samples": [],
+        "interfaces": [],
+        "alerts": [],
+        "settings": settings,
+        "issues": issues,
+        "blocked_count": blocked_count,
+        "now": now()
+    });
+    if view == "settings" {
+        return Ok(result);
+    }
+    if view == "status" {
+        result["apps"] = json!(rows(db, "SELECT id,blocked FROM apps", [])?);
+        result["alerts"] = json!(rows(db, "SELECT id FROM alerts ORDER BY id DESC LIMIT 100", [])?);
+        return Ok(result);
+    }
     let offset = req["offset"].as_i64().unwrap_or(0).max(0);
+    let full = view.is_empty() || !matches!(view, "home" | "apps" | "map" | "analysis" | "history" | "alerts" | "files");
+    if full || matches!(view, "home" | "apps" | "alerts") {
+        result["apps"] = json!(rows(db,"SELECT a.*,coalesce(sum(d.rx),0) rx,coalesce(sum(d.tx),0) tx,group_concat(DISTINCT d.route) routes FROM apps a LEFT JOIN daily d ON a.id=d.app AND d.day>=?1 GROUP BY a.id HAVING rx+tx>0 OR a.blocked OR a.mode OR a.id=?2 ORDER BY a.blocked DESC,coalesce(sum(d.rx+d.tx),0) DESC",params![start,id])?);
+    } else if matches!(view, "map" | "analysis") {
+        result["apps"] = json!(rows(db, "SELECT id,name,path,blocked FROM apps", [])?);
+    }
+    if full || view == "home" {
+        result["routes"] = json!(rows(db,"SELECT route,sum(rx) rx,sum(tx) tx FROM daily WHERE day>=?1 AND (?2=0 OR app=?2) GROUP BY route",params![start,id])?);
+        result["interfaces"] = json!(rows(db,"SELECT name,route,sum(rx) rx,sum(tx) tx FROM adapters WHERE ts>=? GROUP BY name,route ORDER BY sum(rx+tx) DESC",[day])?);
+    }
+    if full || view == "history" {
+        result["months"] = json!(rows(db,"SELECT substr(day,1,7) month,sum(rx) rx,sum(tx) tx FROM daily WHERE (?1=0 OR app=?1) AND route IN ('Directo','VPN','Sin determinar') GROUP BY month ORDER BY month DESC",[id])?);
+    }
+    if full || view == "home" || (view == "apps" && id > 0) {
+        result["samples"] = json!(rows(db,"SELECT ts,sum(rx) rx,sum(tx) tx FROM flows WHERE ts>=?1 AND (?2=0 OR app=?2) AND route IN ('Directo','VPN','Sin determinar') GROUP BY ts ORDER BY ts",params![now()-60,id])?);
+    }
+    if full || view == "alerts" {
+        result["alerts"] = json!(rows(db,"SELECT e.*,a.name,a.path,a.blocked,a.status,x.until FROM alerts e JOIN apps a ON e.app=a.id LEFT JOIN exceptions x ON x.app=e.app AND x.ip=e.ip WHERE (?1=0 OR e.app=?1) ORDER BY e.id DESC LIMIT 100",[id])?);
+    }
     if view == "map" || view == "home" || id > 0 {
         result["countries"]=json!(rows(db,"SELECT country,sum(rx) rx,sum(tx) tx FROM flows WHERE ts>=?1 AND (?2=0 OR app=?2) AND route IN ('Directo','VPN','Sin determinar') GROUP BY country ORDER BY sum(tx+rx) DESC",params![day,id])?);
     }
-    if matches!(view, "apps" | "map" | "home" | "alerts") {
+    if full || matches!(view, "apps" | "map") {
         let filter = req["filter"].as_str().unwrap_or("");
         let route = req["route"].as_str().unwrap_or("");
         let q = req["q"].as_str().unwrap_or("");

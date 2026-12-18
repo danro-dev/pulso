@@ -303,7 +303,7 @@ fn files(bus: Bus) -> Result<()> {
                     (libc::FAN_CLOSE_WRITE, 3),
                 ] {
                     if ev.mask & flag != 0 {
-                        bus.send(Event::File(ev.pid as u32, path.to_string(), op));
+                        bus.send_file(ev.pid as u32, path.to_string(), op);
                     }
                 }
             }

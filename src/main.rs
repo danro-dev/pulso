@@ -11,7 +11,7 @@ use std::{
     path::Path,
     sync::{
         atomic::{AtomicU64, Ordering},
-        Arc,
+        Arc, Mutex,
     },
     thread,
     time::{Duration, Instant},
@@ -65,6 +65,7 @@ enum Event {
 #[derive(Clone)]
 struct Bus {
     events: Sender<(i64, Event)>,
+    files: Sender<(i64, u32, String, u8)>,
     drops: Arc<AtomicU64>,
 }
 impl Bus {
@@ -72,6 +73,9 @@ impl Bus {
         if self.events.try_send((now(), event)).is_err() {
             self.drops.fetch_add(1, Ordering::Relaxed);
         }
+    }
+    fn send_file(&self, pid: u32, path: String, op: u8) {
+        let _ = self.files.try_send((now(), pid, path, op));
     }
     fn issue(&self, note: String) {
         self.send(Event::Issue(note));
@@ -241,15 +245,33 @@ fn handle(db: &Connection, req: &Value, bus: &Bus) -> Result<Value> {
     bus.send(Event::Refresh);
     Ok(json!({"ok":true}))
 }
-fn serve(mut stream: TcpStream, key: &str, db: &Connection, bus: &Bus) -> Result<()> {
+fn serve(
+    mut stream: TcpStream,
+    key: &str,
+    db_path: &Path,
+    writer: &Arc<Mutex<Connection>>,
+    bus: &Bus,
+) -> Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;
     stream.set_write_timeout(Some(Duration::from_secs(5)))?;
     let mut line = String::new();
     std::io::BufReader::new((&stream).take(32768)).read_line(&mut line)?;
     let msg: Value = serde_json::from_str(&line)?;
-    ensure!(msg["key"].as_str() == Some(key), "Acceso denegado");
-    let answer =
-        handle(db, &msg["request"], bus).unwrap_or_else(|e| json!({"error":e.to_string()}));
+    ensure!(msg["key"].as_str() == Some(key), "Access denied");
+    let req = &msg["request"];
+    let cmd = req["cmd"].as_str().unwrap_or("");
+    let answer = if matches!(cmd, "report" | "notifications") {
+        match store::open_readonly(db_path) {
+            Ok(ro) => handle(&ro, req, bus).unwrap_or_else(|e| json!({"error": e.to_string()})),
+            Err(_) => {
+                let db = writer.lock().map_err(|_| anyhow!("Lock error"))?;
+                handle(&db, req, bus).unwrap_or_else(|e| json!({"error": e.to_string()}))
+            }
+        }
+    } else {
+        let db = writer.lock().map_err(|_| anyhow!("Lock error"))?;
+        handle(&db, req, bus).unwrap_or_else(|e| json!({"error": e.to_string()}))
+    };
     writeln!(stream, "{answer}")?;
     Ok(())
 }
@@ -260,13 +282,15 @@ fn agent() -> Result<()> {
     fs::create_dir_all(&root)?;
     let lock = fs::File::create(root.join("agent.lock"))?;
     lock.try_lock()
-        .map_err(|_| anyhow!("El servicio ya está en ejecución"))?;
+        .map_err(|_| anyhow!("Service is already running"))?;
     let path = root.join("history.db");
     let db = store::open(&path)?;
-    let commands = store::open(&path)?;
-    let (events, rx) = bounded(131072);
+    let commands = Arc::new(Mutex::new(store::open(&path)?));
+    let (events, rx) = bounded(262_144);
+    let (files_tx, file_rx) = bounded(65_536);
     let bus = Bus {
         events,
+        files: files_tx,
         drops: Default::default(),
     };
     let listener = TcpListener::bind(("127.0.0.1", 0))?;
@@ -282,9 +306,16 @@ fn agent() -> Result<()> {
         fs::set_permissions(&ep, fs::Permissions::from_mode(0o640))?;
     }
     let b = bus.clone();
+    let db_path = path.clone();
     thread::spawn(move || {
         for socket in listener.incoming().flatten() {
-            let _ = serve(socket, &key, &commands, &b);
+            let k = key.clone();
+            let p = db_path.clone();
+            let w = Arc::clone(&commands);
+            let bus_c = b.clone();
+            thread::spawn(move || {
+                let _ = serve(socket, &k, &p, &w, &bus_c);
+            });
         }
     });
     put(&db, "sensor", "Iniciando")?;
@@ -298,7 +329,13 @@ fn agent() -> Result<()> {
     let mut last = Instant::now();
     let mut last_error = String::new();
     loop {
-        let batch: Vec<_> = rx.try_iter().take(12000).collect();
+        let mut batch: Vec<(i64, Event)> = rx.try_iter().take(50_000).collect();
+        let mut file_seen: HashSet<(i64, u32, String, u8)> = HashSet::new();
+        for (ts, pid, fpath, op) in file_rx.try_iter().take(8_000) {
+            if file_seen.insert((ts, pid, fpath.clone(), op)) {
+                batch.push((ts, Event::File(pid, fpath, op)));
+            }
+        }
         let empty = batch.is_empty();
         let advance = tick == 0 || last.elapsed() >= Duration::from_secs(1);
         if advance {
@@ -324,7 +361,7 @@ fn agent() -> Result<()> {
             if lost > 0 {
                 issue(
                     &db,
-                    &format!("Registro incompleto · se perdieron {lost} eventos"),
+                    &format!("Incomplete log · {lost} network events dropped"),
                 );
             }
         }
@@ -338,7 +375,7 @@ fn agent() -> Result<()> {
             thread::sleep(Duration::from_millis(200));
         }
         if empty {
-            thread::sleep(Duration::from_millis(70));
+            thread::sleep(Duration::from_millis(25));
         }
     }
 }
@@ -349,18 +386,18 @@ fn main() -> Result<()> {
         Some("--status") => {
             let v = pulso::call(json!({"cmd":"report","view":"status"}))?;
             println!(
-                "{} aplicaciones · {} incidentes recientes",
+                "{} applications · {} recent alerts",
                 v["apps"].as_array().map_or(0, Vec::len),
                 v["alerts"].as_array().map_or(0, Vec::len)
             );
             Ok(())
         }
         Some("--version") => {
-            println!("Pulso {} ({})", pulso::VERSION, pulso::SHORT_COMMIT);
+            println!("Pulse {} ({})", pulso::VERSION, pulso::SHORT_COMMIT);
             Ok(())
         }
         _ => {
-            println!("Pulso · --agent | --status | --mcp | --version");
+            println!("Pulse · --agent | --status | --mcp | --version");
             Ok(())
         }
     }

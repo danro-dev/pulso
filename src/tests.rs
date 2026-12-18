@@ -90,6 +90,7 @@ fn mode_is_per_application() {
     let b = store::register(&db, "/usr/bin/test-other").unwrap();
     let bus = Bus {
         events: bounded(8).0,
+        files: bounded(8).0,
         drops: Default::default(),
     };
     handle(&db, &json!({"cmd":"capture","app":a,"mode":2}), &bus).unwrap();
@@ -174,6 +175,7 @@ fn handle_validates_settings_refresh_and_prune() {
     let db = setup();
     let bus = Bus {
         events: bounded(8).0,
+        files: bounded(8).0,
         drops: Default::default(),
     };
     assert!(handle(
@@ -422,4 +424,24 @@ fn icons_png_and_base64_encoding() {
     assert!(png.windows(4).any(|w| w == b"IHDR"));
     assert!(png.windows(4).any(|w| w == b"IDAT"));
     assert!(png.windows(4).any(|w| w == b"IEND"));
+}
+#[test]
+fn file_events_coalesce_within_same_second_and_settings_view_is_lightweight() {
+    let db = setup();
+    put(&db, "online", "0").unwrap();
+    let mut e = engine::Engine::default();
+    let t = now();
+    let mut events = Vec::new();
+    for _ in 0..10 {
+        events.push((t, Event::File(0, "/tmp/repeated.log".into(), 1)));
+    }
+    e.step(&db, events, false).unwrap();
+    let count: i64 = db.query_row("SELECT count(*) FROM files", [], |r| r.get(0)).unwrap();
+    assert_eq!(count, 1);
+
+    let settings_rep = store::report(&db, &json!({"view":"settings","period":"all"})).unwrap();
+    assert!(settings_rep["settings"].is_array());
+    assert!(settings_rep["issues"].is_array());
+    assert_eq!(settings_rep["apps"].as_array().unwrap().len(), 0);
+    assert_eq!(settings_rep["months"].as_array().unwrap().len(), 0);
 }
