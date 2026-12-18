@@ -162,7 +162,10 @@ fn handle(db: &Connection, req: &Value, bus: &Bus) -> Result<Value> {
                 .ok_or_else(|| anyhow!("Modo inválido"))?;
             ensure!(mode <= 2, "Modo inválido");
             ensure!(
-                db.execute("UPDATE apps SET mode=? WHERE id=?", params![mode, id])? == 1,
+                db.execute(
+                    "UPDATE apps SET mode=? WHERE id=?",
+                    params![mode as i64, id]
+                )? == 1,
                 "Aplicación inexistente"
             );
         }

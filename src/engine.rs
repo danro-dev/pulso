@@ -225,7 +225,13 @@ impl Engine {
                     .unwrap_or("Sin determinar");
                 db.execute(
                     "INSERT INTO adapters VALUES(?,?,?,?,?)",
-                    params![t, name, route, d.received(), d.transmitted()],
+                    params![
+                        t,
+                        name,
+                        route,
+                        i64::try_from(d.received())?,
+                        i64::try_from(d.transmitted())?
+                    ],
                 )?;
             }
         }
@@ -310,7 +316,7 @@ impl Engine {
             return Ok(());
         }
         let tx = db.unchecked_transaction()?;
-        let mut totals: HashMap<Key, (u64, u64)> = HashMap::new();
+        let mut totals: HashMap<Key, (i64, i64)> = HashMap::new();
         for (ts, event) in batch {
             match event {
                 Event::Refresh => self.initialized = false,
@@ -388,9 +394,9 @@ impl Engine {
                     };
                     let entry = totals.entry(key).or_default();
                     if n.send {
-                        entry.1 += n.bytes as u64
+                        entry.1 += i64::from(n.bytes)
                     } else {
-                        entry.0 += n.bytes as u64
+                        entry.0 += i64::from(n.bytes)
                     }
                 }
             }
