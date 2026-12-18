@@ -220,9 +220,9 @@ const I18N = {
     listDate: 'List · {d}',
     geoDate: 'Countries · {d}',
     updateListsBtn: 'Update lists now',
-    rollingTitle: 'Updates (Rolling)',
+    rollingTitle: 'Updates',
     autoUpdateOpt: 'Automatically download and install updates',
-    rollingDesc: 'Checks the rolling <code>latest</code> channel on GitHub Releases and verifies every installer with SHA-256.',
+    rollingDesc: 'Checks the latest versioned release on GitHub Releases and verifies every installer with SHA-256.',
     upToDate: 'Up to date',
     latestBuild: 'Latest build: v{v} ({c}){d}',
     checkUpdatesBtn: 'Check for updates',
@@ -254,7 +254,7 @@ const I18N = {
     details: 'Details',
     androidPermBanner: 'Grant Usage Access in Android to measure real per-app traffic',
     grantPerm: 'Grant permission',
-    updateBanner: 'New rolling update available: v{v} ({c}){n}',
+    updateBanner: 'New update available: v{v} ({c}){n}',
     savedToast: 'Settings saved',
     exportedToast: 'Exported {f}',
     copiedPromptToast: 'Prompt for {a} copied',
@@ -267,7 +267,7 @@ const I18N = {
     listsStarted: 'List update started in background',
     checkingUpdates: 'Checking for updates…',
     installTitle: 'Install update',
-    installBody: 'The latest rolling build of Pulse will be downloaded, verified (SHA-256), and installed. The service will restart briefly.',
+    installBody: 'The latest version of Pulse will be downloaded, verified (SHA-256), and installed. The service will restart briefly.',
     downloadingUpdate: 'Downloading and installing update…',
     installerStarted: 'Installer started; Pulse will restart in a few seconds.',
     actionRequested: 'Action requested',
@@ -494,9 +494,9 @@ const I18N = {
     listDate: 'Lista · {d}',
     geoDate: 'Países · {d}',
     updateListsBtn: 'Actualizar listas ahora',
-    rollingTitle: 'Actualizaciones (Rolling)',
+    rollingTitle: 'Actualizaciones',
     autoUpdateOpt: 'Descargar e instalar actualizaciones automáticamente',
-    rollingDesc: 'Consulta el canal rolling <code>latest</code> en GitHub Releases y verifica cada instalador con SHA-256.',
+    rollingDesc: 'Consulta la última versión publicada en GitHub Releases y verifica cada instalador con SHA-256.',
     upToDate: 'Al día',
     latestBuild: 'Última compilación: v{v} ({c}){d}',
     checkUpdatesBtn: 'Buscar actualizaciones',
@@ -528,7 +528,7 @@ const I18N = {
     details: 'Detalles',
     androidPermBanner: 'Concede acceso de uso en Android para medir el tráfico real por aplicación',
     grantPerm: 'Conceder permiso',
-    updateBanner: 'Nueva actualización rolling disponible: v{v} ({c}){n}',
+    updateBanner: 'Nueva actualización disponible: v{v} ({c}){n}',
     savedToast: 'Cambio guardado',
     exportedToast: 'Exportado {f}',
     copiedPromptToast: 'Prompt para {a} copiado',
@@ -541,7 +541,7 @@ const I18N = {
     listsStarted: 'Actualización iniciada en segundo plano',
     checkingUpdates: 'Comprobando actualizaciones…',
     installTitle: 'Instalar actualización',
-    installBody: 'Se descargará, verificará (SHA-256) e instalará la última versión rolling de Pulse. El servicio se reiniciará brevemente.',
+    installBody: 'Se descargará, verificará (SHA-256) e instalará la última versión de Pulse. El servicio se reiniciará brevemente.',
     downloadingUpdate: 'Descargando e instalando actualización…',
     installerStarted: 'Instalador iniciado; Pulse se reiniciará en unos segundos.',
     actionRequested: 'Acción solicitada',
@@ -1428,7 +1428,7 @@ function mcpPrompt(agent) {
 function preferences() {
   const check = (id, text) => `<label class="switch"><span>${text}</span><input type="checkbox" name="${id}" ${settings[id] !== '0' ? 'checked' : ''}></label>`;
   const mcpJson = mcpSnippet();
-  const ver = esc(data.version || '0.1.0');
+  const ver = esc(data.version || '0.2.0');
   const com = esc(data.commit || 'dev');
   const logoSvg = $('.logo svg')?.outerHTML || '';
   return `<section class="aboutCard">
@@ -1604,7 +1604,7 @@ function renderPayload(payload, view, app) {
   $('#banner').innerHTML = (settings.platform === 'android' && settings.needsUsagePerm === '1')
     ? `<div class="note between"><span>${t('androidPermBanner')}</span><button type="button" class="primary" data-android-cmd="open_usage_settings">${t('grantPerm')}</button></div>`
     : settings.updateAvailable === '1'
-      ? `<div class="note between"><span>${t('updateBanner', { v: esc(settings.updateLatestVersion || data.version || '0.1.0'), c: esc(settings.updateLatestCommit || ''), n: settings.updateNotes ? ' · ' + esc(settings.updateNotes) : '' })}</span><button type="button" class="primary" data-apply-update="1">${icon('download')}${t('updateNowBtn')}</button></div>`
+      ? `<div class="note between"><span>${t('updateBanner', { v: esc(settings.updateLatestVersion || data.version || '0.2.0'), c: esc(settings.updateLatestCommit || ''), n: settings.updateNotes ? ' · ' + esc(settings.updateNotes) : '' })}</span><button type="button" class="primary" data-apply-update="1">${icon('download')}${t('updateNowBtn')}</button></div>`
       : (incomplete || data.issues?.[0]?.ts > data.now - 300
         ? `<div class="note between"><span>${esc(data.issues?.[0]?.note || t('startingMonitor'))}</span>${go('settings', t('details'))}</div>`
         : '');

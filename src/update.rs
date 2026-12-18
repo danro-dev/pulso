@@ -7,7 +7,7 @@ use std::{
 };
 
 pub const MANIFEST_URL: &str =
-    "https://github.com/danro-dev/pulso/releases/download/latest/latest.json";
+    "https://github.com/danro-dev/pulso/releases/latest/download/latest.json";
 pub const ALLOWED_PREFIX: &str = "https://github.com/danro-dev/pulso/releases/download/";
 
 static CHECKING: AtomicBool = AtomicBool::new(false);

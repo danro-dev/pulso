@@ -116,7 +116,7 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
-      - name: Generate rolling release metadata
+      - name: Generate versioned release metadata
         shell: bash
         run: |
           set -euo pipefail
@@ -125,7 +125,8 @@ jobs:
           cp artifacts/Pulso-Linux-amd64.deb release/
           cp artifacts/Pulso-Android.apk release/
           (cd release && sha256sum Pulso-Windows-x64.exe Pulso-Linux-amd64.deb Pulso-Android.apk > SHA256SUMS.txt)
-          VERSION=$(sed -n 's/^version="\([^"]*\)"/\1/p' Cargo.toml | head -n1)
+          VERSION=$(awk -F'"' '/^version *=/{print $2; exit}' Cargo.toml)
+          TAG="v${VERSION}"
           COMMIT="${GITHUB_SHA}"
           SHORT_COMMIT="${COMMIT:0:7}"
           PUBLISHED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -138,6 +139,7 @@ jobs:
           AND_SIZE=$(stat -c%s release/Pulso-Android.apk)
           jq -n \
             --arg version "$VERSION" \
+            --arg tag "$TAG" \
             --arg commit "$COMMIT" \
             --arg short_commit "$SHORT_COMMIT" \
             --arg published_at "$PUBLISHED_AT" \
@@ -151,6 +153,7 @@ jobs:
             --arg repo "$GITHUB_REPOSITORY" \
             '{
               version: $version,
+              tag: $tag,
               commit: $commit,
               short_commit: $short_commit,
               published_at: $published_at,
@@ -158,26 +161,26 @@ jobs:
               assets: {
                 "windows-x64": {
                   name: "Pulso-Windows-x64.exe",
-                  url: ("https://github.com/" + $repo + "/releases/download/latest/Pulso-Windows-x64.exe"),
+                  url: ("https://github.com/" + $repo + "/releases/download/" + $tag + "/Pulso-Windows-x64.exe"),
                   sha256: $win_sha,
                   size: $win_size
                 },
                 "linux-amd64": {
                   name: "Pulso-Linux-amd64.deb",
-                  url: ("https://github.com/" + $repo + "/releases/download/latest/Pulso-Linux-amd64.deb"),
+                  url: ("https://github.com/" + $repo + "/releases/download/" + $tag + "/Pulso-Linux-amd64.deb"),
                   sha256: $lin_sha,
                   size: $lin_size
                 },
                 "android-apk": {
                   name: "Pulso-Android.apk",
-                  url: ("https://github.com/" + $repo + "/releases/download/latest/Pulso-Android.apk"),
+                  url: ("https://github.com/" + $repo + "/releases/download/" + $tag + "/Pulso-Android.apk"),
                   sha256: $and_sha,
                   size: $and_size
                 }
               }
             }' > release/latest.json
           cat release/latest.json
-      - name: Publish rolling release (latest)
+      - name: Publish versioned release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -185,14 +188,15 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -f latest "${GITHUB_SHA}"
-          git push -f origin refs/tags/latest
+          VERSION=$(awk -F'"' '/^version *=/{print $2; exit}' Cargo.toml)
+          TAG="v${VERSION}"
           SHORT_COMMIT="${GITHUB_SHA:0:7}"
-          VERSION=$(sed -n 's/^version="\([^"]*\)"/\1/p' Cargo.toml | head -n1)
-          BODY=$(printf "Rolling release automático desde \`main\` (\`%s\` · v%s).\n\n### Verificación SHA-256\n\`\`\`\n%s\n\`\`\`" "$SHORT_COMMIT" "$VERSION" "$(cat release/SHA256SUMS.txt)")
-          if gh release view latest >/dev/null 2>&1; then
-            gh release edit latest --title "Pulso Rolling (latest · $SHORT_COMMIT)" --notes "$BODY" --target main
-            gh release upload latest release/Pulso-Windows-x64.exe release/Pulso-Linux-amd64.deb release/Pulso-Android.apk release/latest.json release/SHA256SUMS.txt --clobber
+          git tag -f "$TAG" "${GITHUB_SHA}"
+          git push -f origin "refs/tags/${TAG}"
+          BODY=$(printf "Pulse \`%s\` (\`%s\`) for Windows, Linux, and Android.\n\n### SHA-256 Checksums\n\`\`\`\n%s\n\`\`\`" "$TAG" "$SHORT_COMMIT" "$(cat release/SHA256SUMS.txt)")
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "Pulse $TAG" --notes "$BODY" --target main --latest
+            gh release upload "$TAG" release/Pulso-Windows-x64.exe release/Pulso-Linux-amd64.deb release/Pulso-Android.apk release/latest.json release/SHA256SUMS.txt --clobber
           else
-            gh release create latest release/Pulso-Windows-x64.exe release/Pulso-Linux-amd64.deb release/Pulso-Android.apk release/latest.json release/SHA256SUMS.txt --title "Pulso Rolling (latest · $SHORT_COMMIT)" --notes "$BODY" --target main --latest
+            gh release create "$TAG" release/Pulso-Windows-x64.exe release/Pulso-Linux-amd64.deb release/Pulso-Android.apk release/latest.json release/SHA256SUMS.txt --title "Pulse $TAG" --notes "$BODY" --target main --latest
           fi

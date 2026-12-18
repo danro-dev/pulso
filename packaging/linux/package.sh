@@ -17,9 +17,9 @@ Priority: optional
 Architecture: amd64
 Maintainer: danro-dev <105675604+danro-dev@users.noreply.github.com>
 Depends: systemd, libwebkit2gtk-4.1-0, libgtk-3-0 | libgtk-3-0t64, libbpf1, libayatana-appindicator3-1, libnotify4, adduser
-Description: Monitor de consumo por aplicación para escritorio
- Guarda actividad de red y archivos del sistema durante dos años.
- Instala un agente privilegiado con bloqueo automático y alertas.
+Description: Local per-application network and activity monitor for desktop
+ Stores network activity and system file events locally for two years.
+ Installs a privileged background agent with automatic blocking and alerts.
 EOF
 cat > "$root/DEBIAN/postinst" <<'EOF'
 #!/bin/sh

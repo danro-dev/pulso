@@ -651,11 +651,11 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "pulso_check_update",
-            "description": "Consulta la versión actual de Pulso, el estado de la última comprobación rolling en GitHub Releases y opcionalmente dispara una comprobación en segundo plano.",
+            "description": "Queries the current Pulse version, the latest GitHub Releases update check status, and optionally triggers a background check.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "check_now": { "type": "boolean", "description": "Si es true, solicita al agente comprobar el manifiesto rolling ahora." }
+                    "check_now": { "type": "boolean", "description": "If true, asks the agent to check the latest release manifest now." }
                 }
             },
             "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true }

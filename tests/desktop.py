@@ -21,13 +21,13 @@ apps = [
     for i, (name, rx, tx, route) in enumerate([
         ('Gemini', 5300000000, 260000000, 'VPN'),
         ('Microsoft Edge', 2800000000, 130000000, 'Directo'),
-        ('Nube', 1600000000, 1300000000, 'VPN'),
+        ('Cloud Sync', 1600000000, 1300000000, 'VPN'),
         ('Discord', 330000000, 48000000, 'Directo'),
     ])
 ]
 sample = dict(
-    ts=now, ip='203.0.113.42', name='Nube', app=3, pid=4812,
-    service='Sincronización', port=443, proto='TCP', route='VPN',
+    ts=now, ip='203.0.113.42', name='Cloud Sync', app=3, pid=4812,
+    service='Sync', port=443, proto='TCP', route='VPN',
     country='DE', rx=13000, tx=82000, local='192.168.0.40', src=55672,
     service_label='HTTPS',
 )
@@ -52,30 +52,30 @@ analysis = dict(
     ],
     findings=[
         dict(
-            severity='medium', kind='upload_ratio', app_id=3, app_name='Nube',
-            title='Subida muy superior a la descarga',
-            detail='Nube mantiene una proporción elevada de subida frente a descarga en este período.',
-            metric='45% subida',
+            severity='medium', kind='upload_ratio', app_id=3, app_name='Cloud Sync',
+            title='Upload significantly higher than download',
+            detail='Cloud Sync maintained an elevated upload-to-download ratio during this period.',
+            metric='45% upload',
         ),
         dict(
-            severity='medium', kind='cleartext', app_id=4, app_name='Correo',
-            title='Tráfico sin cifrar detectado',
-            detail='Correo usó el puerto 80/TCP (HTTP) en texto plano.',
-            metric='1,24 MB',
+            severity='medium', kind='cleartext', app_id=4, app_name='Mail',
+            title='Cleartext traffic detected',
+            detail='Mail used port 80/TCP (HTTP) in plain text.',
+            metric='1.24 MB',
         ),
     ],
     app_scores=[
-        dict(id=3, name='Nube', path='/demo/Nube', blocked=1, can_isolate=True, rx=1600000000, tx=1300000000, total=2900000000, tx_ratio_pct=45, unique_ips=18, unique_ports=5, unique_countries=3, cleartext_bytes=0, alerts_count=1, risk_score=60, level='Alto', signals=['1 alertas de riesgo']),
-        dict(id=4, name='Correo', path='/demo/Correo', blocked=0, can_isolate=True, rx=330000000, tx=48000000, total=378000000, tx_ratio_pct=13, unique_ips=9, unique_ports=4, unique_countries=2, cleartext_bytes=1240000, alerts_count=0, risk_score=20, level='Bajo', signals=['Tráfico sin cifrar']),
+        dict(id=3, name='Cloud Sync', path='/demo/Cloud Sync', blocked=1, can_isolate=True, rx=1600000000, tx=1300000000, total=2900000000, tx_ratio_pct=45, unique_ips=18, unique_ports=5, unique_countries=3, cleartext_bytes=0, alerts_count=1, risk_score=60, level='High', signals=['1 risk alerts']),
+        dict(id=4, name='Mail', path='/demo/Mail', blocked=0, can_isolate=True, rx=330000000, tx=48000000, total=378000000, tx_ratio_pct=13, unique_ips=9, unique_ports=4, unique_countries=2, cleartext_bytes=1240000, alerts_count=0, risk_score=20, level='Low', signals=['Cleartext traffic']),
     ],
     top_endpoints=[],
     decoded_hosts=[
-        dict(ts=now, app=3, app_name='Nube', ip='203.0.113.42', l4='TCP', l7='TLS', host='sync.ejemplo.net', flags='PSH ACK', summary='TLS ClientHello (Tls13) · SNI sync.ejemplo.net · ALPN h2'),
-        dict(ts=now - 12, app=1, app_name='Navegador', ip='1.1.1.1', l4='UDP', l7='DNS', host='api.ejemplo.org', flags='', summary='DNS Consulta A · api.ejemplo.org'),
+        dict(ts=now, app=3, app_name='Cloud Sync', ip='203.0.113.42', l4='TCP', l7='TLS', host='sync.example.net', flags='PSH ACK', summary='TLS ClientHello (Tls13) · SNI sync.example.net · ALPN h2'),
+        dict(ts=now - 12, app=1, app_name='Browser', ip='1.1.1.1', l4='UDP', l7='DNS', host='api.example.org', flags='', summary='DNS Query A · api.example.org'),
     ],
 )
 fixture = dict(
-    version='0.1.0',
+    version='0.2.0',
     commit='43909d5',
     apps=apps,
     interfaces=[dict(name='wg0', route='VPN', rx=6900000000, tx=1560000000)],
@@ -84,15 +84,15 @@ fixture = dict(
         for k in ['VPN', 'Directo']
     ],
     settings=[
-        dict(key='sensor', value='Demo · Datos ficticios'),
-        dict(key='fileSensor', value='fanotify · cobertura activa'),
+        dict(key='sensor', value='Demo · Synthetic data'),
+        dict(key='fileSensor', value='fanotify · active coverage'),
         dict(key='riskCount', value='1234'),
         dict(key='started', value=str(now - 3600)),
         dict(key='autoUpdate', value='1'),
         dict(key='updateAvailable', value='1'),
-        dict(key='updateLatestVersion', value='0.1.0'),
+        dict(key='updateLatestVersion', value='0.2.0'),
         dict(key='updateLatestCommit', value='abc1234'),
-        dict(key='updateStatus', value='Disponible: 0.1.0 (abc1234)'),
+        dict(key='updateStatus', value='Available: v0.2.0 (abc1234)'),
         dict(key='updateChecked', value=str(now - 120)),
     ],
     issues=[],
@@ -102,11 +102,11 @@ fixture = dict(
     packets=[dict(
         ts=now, ip='203.0.113.42', bytes=64,
         preview='450000401a2b40004006b1e6c0a80028cb00712ad96801bb',
-        l4='TCP', flags='PSH ACK', l7='TLS', host='sync.ejemplo.net',
-        summary='TLS ClientHello · SNI sync.ejemplo.net',
+        l4='TCP', flags='PSH ACK', l7='TLS', host='sync.example.net',
+        summary='TLS ClientHello · SNI sync.example.net',
     )],
-    files=[dict(ts=now, op=1, app=3, name='Nube', pid=4812, path='ejemplo/<img onerror=alert(1)>.pdf')],
-    alerts=[dict(sample, id=15, action='Bloqueo simulado', blocked=1, path='/demo/Nube', source='Lista de prueba', bytes=0, until=0)],
+    files=[dict(ts=now, op=1, app=3, name='Cloud Sync', pid=4812, path='example/<img onerror=alert(1)>.pdf')],
+    alerts=[dict(sample, id=15, action='Simulated block', blocked=1, path='/demo/Cloud Sync', source='Test blocklist', bytes=0, until=0)],
     countries=[dict(country=c, rx=n * 10000000, tx=n * 340000) for c, n in [('US', 500), ('DE', 320), ('BR', 150), ('JP', 31)]],
     months=[dict(month=f'2026-{i:02}', rx=v * 10**9, tx=v * 10**8) for i, v in enumerate([21, 58, 37, 135, 17], 1)],
     samples=[
@@ -156,6 +156,7 @@ with sync_playwright() as pw:
             docs = root / 'docs'
             docs.mkdir(exist_ok=True)
             page.set_viewport_size(dict(width=1280, height=860))
+            page.evaluate("const b=document.getElementById('banner'); if(b) b.style.display='none';")
             page.screenshot(path=str(docs / 'preview-light.png'))
             page.click('#theme')
             page.wait_for_timeout(260)
@@ -169,6 +170,7 @@ with sync_playwright() as pw:
             page.wait_for_selector('.donutSvg')
             page.wait_for_timeout(120)
             page.screenshot(path=str(docs / 'analysis.png'))
+            page.evaluate("const b=document.getElementById('banner'); if(b) b.style.display='';")
             page.click('#theme')
             page.wait_for_timeout(220)
             page.click('#nav [data-view="home"]')
@@ -185,7 +187,7 @@ with sync_playwright() as pw:
             if view == 'apps':
                 page.wait_for_selector('.appIcoBrand')
                 page.wait_for_selector('.appIcoImg')
-                page.fill('table[data-smart-table="appsMain"] [data-col-filter="name"]', 'Nube')
+                page.fill('table[data-smart-table="appsMain"] [data-col-filter="name"]', 'Cloud Sync')
                 page.click('table[data-smart-table="appsMain"] [data-sort-col="rx"]')
                 page.screenshot(path=str(root / 'target' / 'apps.png'))
                 page.click('[data-app="3"]')
@@ -256,7 +258,7 @@ with sync_playwright() as pw:
         assert page.evaluate('document.body.scrollWidth<=innerWidth'), 'Horizontal overflow detected'
 
         android_fixture = dict(
-            version='0.1.0',
+            version='0.2.0',
             commit='c50e9b3',
             blocked_count=0,
             apps=[

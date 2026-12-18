@@ -345,7 +345,7 @@ class TrafficRepository(
     private fun checkRollingManifest() {
         try {
             updateStatus = "Checking for updates..."
-            val conn = (URL("https://github.com/danro-dev/pulso/releases/download/latest/latest.json").openConnection() as HttpURLConnection).apply {
+            val conn = (URL("https://github.com/danro-dev/pulso/releases/latest/download/latest.json").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8000
                 readTimeout = 8000
                 setRequestProperty("User-Agent", "Pulse-Android/${BuildConfig.VERSION_NAME}")
