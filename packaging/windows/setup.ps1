@@ -20,14 +20,14 @@ $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 if (Test-Path -LiteralPath $state) {
  $item = Get-Item -LiteralPath $state -Force
  if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {throw 'Unexpected reparse point in data path'}
- $owner = (Get-Acl -LiteralPath $state).GetOwner([System.Security.Principal.SecurityIdentifier]).Value
+ $owner = [System.IO.Directory]::GetAccessControl($state).GetOwner([System.Security.Principal.SecurityIdentifier]).Value
  if ($owner -notin @('S-1-5-32-544','S-1-5-18')) {throw 'Untrusted data directory'}
 } else {
  New-Item -ItemType Directory -Path $state -ErrorAction Stop | Out-Null
 }
 $acl = New-Object System.Security.AccessControl.DirectorySecurity
 $acl.SetSecurityDescriptorSddlForm("O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;$me)")
-Set-Acl -LiteralPath $state -AclObject $acl
+[System.IO.Directory]::SetAccessControl($state, $acl)
 $act = New-ScheduledTaskAction -Execute "$dir\pulso-agent.exe" -Argument '--agent' -WorkingDirectory $dir
 $trigger = New-ScheduledTaskTrigger -AtStartup
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1)
