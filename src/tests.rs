@@ -107,6 +107,7 @@ fn can_isolate_rejects_system_and_pulso_binaries() {
     assert!(!engine::can_isolate(r"C:\Windows\System32\svchost.exe"));
     assert!(!engine::can_isolate("/usr/lib/systemd/systemd"));
     assert!(!engine::can_isolate("relative/path/app"));
+    #[cfg(not(windows))]
     assert!(engine::can_isolate("/usr/bin/curl"));
     #[cfg(windows)]
     assert!(engine::can_isolate(r"C:\Apps\demo.exe"));
