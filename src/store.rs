@@ -1,0 +1,140 @@
+use super::*;
+use chrono::{Datelike, Local, Months};
+use rusqlite::{params, types::ValueRef, Connection, Params};
+pub fn open(path: &Path) -> Result<Connection> {
+    let db = Connection::open(path)?;
+    db.busy_timeout(Duration::from_secs(5))?;
+    db.execute_batch("
+    PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;
+    CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS apps(id INTEGER PRIMARY KEY,path TEXT UNIQUE NOT NULL,name TEXT NOT NULL,mode INTEGER NOT NULL DEFAULT 0,blocked INTEGER NOT NULL DEFAULT 0,reason TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT '');
+    CREATE TABLE IF NOT EXISTS flows(ts INTEGER NOT NULL,app INTEGER NOT NULL,pid INTEGER,service TEXT,local TEXT,src INTEGER,ip TEXT,port INTEGER,proto TEXT,route TEXT,country TEXT,rx INTEGER,tx INTEGER);
+    CREATE INDEX IF NOT EXISTS ftime ON flows(ts);
+    CREATE INDEX IF NOT EXISTS fapp ON flows(app,ts);
+    CREATE TABLE IF NOT EXISTS daily(day TEXT,app INTEGER,route TEXT,rx INTEGER,tx INTEGER,PRIMARY KEY(day,app,route)) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS adapters(ts INTEGER,name TEXT,route TEXT,rx INTEGER,tx INTEGER);
+    CREATE INDEX IF NOT EXISTS adtime ON adapters(ts);
+    CREATE TABLE IF NOT EXISTS paths(id INTEGER PRIMARY KEY,path TEXT NOT NULL UNIQUE);
+    CREATE TABLE IF NOT EXISTS files(ts INTEGER,app INTEGER,pid INTEGER,file INTEGER,op INTEGER);
+    CREATE INDEX IF NOT EXISTS filetime ON files(ts);
+    CREATE INDEX IF NOT EXISTS fileapp ON files(app,ts);
+    CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY AUTOINCREMENT,ts INTEGER,app INTEGER,pid INTEGER,service TEXT,ip TEXT,port INTEGER,proto TEXT,route TEXT,source TEXT,bytes INTEGER,action TEXT);
+    CREATE TABLE IF NOT EXISTS captures(ts INTEGER,app INTEGER,ip TEXT,data BLOB);
+    CREATE INDEX IF NOT EXISTS ctime ON captures(ts);
+    CREATE TABLE IF NOT EXISTS exceptions(app INTEGER,ip TEXT,until INTEGER,PRIMARY KEY(app,ip));
+    CREATE TABLE IF NOT EXISTS issues(ts INTEGER,note TEXT);
+    ")?;
+    Ok(db)
+}
+pub fn get(db: &Connection, key: &str, default: &str) -> String {
+    db.query_row("SELECT value FROM settings WHERE key=?", [key], |r| {
+        r.get(0)
+    })
+    .unwrap_or_else(|_| default.to_string())
+}
+pub fn put(db: &Connection, key: &str, val: &str) -> Result<()> {
+    db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", [key, val])?;
+    Ok(())
+}
+pub fn rows(db: &Connection, sql: &str, args: impl Params) -> Result<Vec<Value>> {
+    let mut stmt = db.prepare_cached(sql)?;
+    let names: Vec<String> = stmt.column_names().into_iter().map(str::to_owned).collect();
+    let results = stmt
+        .query_map(args, |r| {
+            let mut o = serde_json::Map::new();
+            for (i, k) in names.iter().enumerate() {
+                let v = match r.get_ref(i)? {
+                    ValueRef::Text(t) => json!(String::from_utf8_lossy(t)),
+                    ValueRef::Integer(x) => json!(x),
+                    ValueRef::Real(x) => json!(x),
+                    _ => Value::Null,
+                };
+                o.insert(k.clone(), v);
+            }
+            Ok(Value::Object(o))
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(results)
+}
+pub fn register(db: &Connection, path: &str) -> Result<i64> {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    db.execute(
+        "INSERT OR IGNORE INTO apps(path,name) VALUES(?,?)",
+        params![path, name],
+    )?;
+    Ok(db.query_row("SELECT id FROM apps WHERE path=?", [path], |r| r.get(0))?)
+}
+pub fn prune(db: &Connection) -> Result<()> {
+    let years = get(db, "years", "2")
+        .parse::<u32>()
+        .unwrap_or(2)
+        .clamp(1, 100);
+    let first = Local::now()
+        .date_naive()
+        .checked_sub_months(Months::new(12 * years))
+        .unwrap();
+    let cutoff = first
+        .and_hms_opt(0, 0, 0)
+        .unwrap()
+        .and_local_timezone(Local)
+        .earliest()
+        .ok_or_else(|| anyhow!("Hora local no válida"))?
+        .timestamp();
+    let tx = db.unchecked_transaction()?;
+    for table in ["flows", "adapters", "alerts", "files", "issues", "captures"] {
+        tx.execute(&format!("DELETE FROM {table} WHERE ts<?"), [cutoff])?;
+    }
+    tx.execute("DELETE FROM daily WHERE day<?", [first.to_string()])?;
+    tx.execute("DELETE FROM exceptions WHERE until<=?", [now()])?;
+    tx.execute(
+        "DELETE FROM paths WHERE id NOT IN (SELECT file FROM files) ",
+        [],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+pub fn report(db: &Connection, req: &Value) -> Result<Value> {
+    let id = req["app"].as_i64().unwrap_or(0);
+    let today = Local::now().date_naive();
+    let d = match req["period"].as_str() {
+        Some("week") => today - chrono::Days::new(6),
+        Some("month") => today.with_day(1).unwrap(),
+        Some("year") => today.with_ordinal(1).unwrap(),
+        Some("all") => chrono::NaiveDate::from_ymd_opt(1970, 1, 1).unwrap(),
+        _ => today,
+    };
+    let start = d.to_string();
+    let day = d
+        .and_hms_opt(0, 0, 0)
+        .unwrap()
+        .and_local_timezone(Local)
+        .earliest()
+        .map(|t| t.timestamp())
+        .unwrap_or_default();
+    let overview=rows(db,"SELECT a.*,coalesce(sum(d.rx),0) rx,coalesce(sum(d.tx),0) tx,group_concat(DISTINCT d.route) routes FROM apps a LEFT JOIN daily d ON a.id=d.app AND d.day>=?1 GROUP BY a.id HAVING rx+tx>0 OR a.blocked OR a.mode OR a.id=?2 ORDER BY a.blocked DESC,coalesce(sum(d.rx+d.tx),0) DESC",params![start,id])?;
+    let routes=rows(db,"SELECT route,sum(rx) rx,sum(tx) tx FROM daily WHERE day>=?1 AND (?2=0 OR app=?2) GROUP BY route",params![start,id])?;
+    let months=rows(db,"SELECT substr(day,1,7) month,sum(rx) rx,sum(tx) tx FROM daily WHERE (?1=0 OR app=?1) AND route IN ('Directo','VPN','Sin determinar') GROUP BY month ORDER BY month DESC",[id])?;
+    let samples=rows(db,"SELECT ts,sum(rx) rx,sum(tx) tx FROM flows WHERE ts>=?1 AND (?2=0 OR app=?2) AND route IN ('Directo','VPN','Sin determinar') GROUP BY ts ORDER BY ts",params![now()-60,id])?;
+    let interfaces=rows(db,"SELECT name,route,sum(rx) rx,sum(tx) tx FROM adapters WHERE ts>=? GROUP BY name,route ORDER BY sum(rx+tx) DESC",[day])?;
+    let alerts=rows(db,"SELECT e.*,a.name,a.path,a.blocked,a.status,x.until FROM alerts e JOIN apps a ON e.app=a.id LEFT JOIN exceptions x ON x.app=e.app AND x.ip=e.ip WHERE (?1=0 OR e.app=?1) ORDER BY e.id DESC LIMIT 100",[id])?;
+    let issues = rows(db, "SELECT * FROM issues ORDER BY rowid DESC LIMIT 8", [])?;
+    let settings = rows(db, "SELECT * FROM settings", [])?;
+    let mut result = json!({"apps":overview,"routes":routes,"months":months,"samples":samples,"interfaces":interfaces,"alerts":alerts,"settings":settings,"issues":issues,"now":now()});
+    let view = req["view"].as_str().unwrap_or("");
+    let offset = req["offset"].as_i64().unwrap_or(0).max(0);
+    if view == "map" || view == "home" {
+        result["countries"]=json!(rows(db,"SELECT country,sum(rx) rx,sum(tx) tx FROM flows WHERE ts>=?1 AND (?2=0 OR app=?2) AND route IN ('Directo','VPN','Sin determinar') GROUP BY country ORDER BY sum(tx+rx) DESC",params![day,id])?);
+    }
+    if matches!(view, "apps" | "map" | "home" | "alerts") {
+        let filter = req["filter"].as_str().unwrap_or("");
+        result["flows"]=json!(rows(db,"SELECT f.*,a.name FROM flows f JOIN apps a ON a.id=f.app WHERE ts>=?1 AND (?2=0 OR app=?2) AND (?3='' OR country=?3) ORDER BY f.ts DESC,f.rowid DESC LIMIT 80 OFFSET ?4",params![day,id,filter,offset])?);
+    }
+    if view == "files" || id > 0 {
+        let path = req["path"].as_str().unwrap_or("");
+        result["files"]=json!(rows(db,"SELECT f.ts,f.pid,f.op,p.path,a.name,f.app FROM files f JOIN paths p ON p.id=f.file JOIN apps a ON a.id=f.app WHERE ts>=?1 AND (?2=0 OR app=?2) AND (?3='' OR instr(lower(p.path),lower(?3))>0) ORDER BY f.ts DESC,f.rowid DESC LIMIT 80 OFFSET ?4",params![day,id,path,offset])?);
+    }
+    if id > 0 {
+        result["packets"]=json!(rows(db,"SELECT ts,ip,length(data) bytes,hex(substr(data,1,96)) preview FROM captures WHERE app=? ORDER BY rowid DESC LIMIT 32",[id])?);
+    }
+    Ok(result)
+}

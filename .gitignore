@@ -1,0 +1,12 @@
+/target
+/dist
+*.db*
+*.sqlite*
+*.pcap*
+*.etl
+*.log
+*.pem
+.env*
+/gen
+/node_modules
+.DS_Store

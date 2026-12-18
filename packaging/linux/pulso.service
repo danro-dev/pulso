@@ -1,0 +1,20 @@
+[Unit]
+Description=Pulso network and file monitor
+After=local-fs.target
+[Service]
+ExecStart=/usr/lib/pulso/pulso-agent --agent
+Restart=on-failure
+RestartSec=10
+Group=pulso
+StateDirectory=pulso
+StateDirectoryMode=0700
+RuntimeDirectory=pulso
+RuntimeDirectoryMode=0750
+UMask=0027
+ProtectSystem=strict
+PrivateTmp=yes
+ProtectHome=read-only
+NoNewPrivileges=yes
+LimitMEMLOCK=infinity
+[Install]
+WantedBy=multi-user.target

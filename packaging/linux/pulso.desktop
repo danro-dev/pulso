@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Pulso
+Comment=Tráfico y conexiones por aplicación
+Exec=/usr/bin/pulso
+Icon=pulso
+Terminal=false
+Categories=System;Monitor;Network;
