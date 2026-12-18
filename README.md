@@ -7,7 +7,7 @@
 **Local per-application network monitor, DPI inspector &amp; firewall for Windows, Linux &amp; Android.**
 
 [![Build & Release](https://github.com/danro-dev/pulso/actions/workflows/build.yml/badge.svg)](https://github.com/danro-dev/pulso/actions/workflows/build.yml)
-![Version](https://img.shields.io/badge/Version-v0.2.1-2F7BF6)
+![Version](https://img.shields.io/badge/Version-v0.3.0-2F7BF6)
 ![Rust](https://img.shields.io/badge/Rust-2021-orange?logo=rust)
 ![Tauri](https://img.shields.io/badge/Tauri-2.0-24C8DB?logo=tauri)
 ![Platforms](https://img.shields.io/badge/Platforms-Windows%20x64%20%7C%20Linux%20amd64%20%7C%20Android-blue)
@@ -67,12 +67,32 @@ Download the latest versioned release from [**GitHub Releases**](https://github.
 2. Run the installer (registers the `PulsoAgent` background service, system tray autostart, and optional Npcap packet capture).
 3. Launch **Pulse** from the Start Menu or System Tray.
 
-### Linux (`amd64` `.deb`)
+### Linux (`x86_64`)
+
+**Debian / Ubuntu / Mint / Pop!_OS (`.deb`)**
 ```bash
 sudo apt-get install ./Pulso-Linux-amd64.deb
-# Grant your user access to the local agent socket, then log out and back in:
 sudo adduser "$USER" pulso
 ```
+
+**Fedora / RHEL / openSUSE (`.rpm`)**
+```bash
+sudo dnf install ./Pulso-Linux-x86_64.rpm   # or: sudo zypper install ./Pulso-Linux-x86_64.rpm
+sudo usermod -aG pulso "$USER"
+```
+
+**Arch Linux / Manjaro / CachyOS (`.pkg.tar.zst` or [`PKGBUILD`](packaging/linux/PKGBUILD))**
+```bash
+sudo pacman -U ./Pulso-Linux-x86_64.pkg.tar.zst
+sudo usermod -aG pulso "$USER"
+```
+
+**Any `systemd` Distribution (Universal `.tar.gz`)**
+```bash
+tar -xzf Pulso-Linux-x86_64.tar.gz
+cd pulso-* && sudo ./install.sh
+```
+*(Log out and back in after adding your user to the `pulso` group.)*
 
 ### Android (`APK`)
 1. Download `Pulso-Android.apk` from the [latest release](https://github.com/danro-dev/pulso/releases/latest).

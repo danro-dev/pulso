@@ -10,7 +10,7 @@ use std::{
     net::{IpAddr, TcpListener, TcpStream},
     path::Path,
     sync::{
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicU64, AtomicUsize, Ordering},
         Arc, Mutex,
     },
     thread,
@@ -248,7 +248,8 @@ fn handle(db: &Connection, req: &Value, bus: &Bus) -> Result<Value> {
 fn serve(
     mut stream: TcpStream,
     key: &str,
-    db_path: &Path,
+    readers: &Arc<[Mutex<Connection>; 2]>,
+    rr: &Arc<AtomicUsize>,
     writer: &Arc<Mutex<Connection>>,
     bus: &Bus,
 ) -> Result<()> {
@@ -261,13 +262,9 @@ fn serve(
     let req = &msg["request"];
     let cmd = req["cmd"].as_str().unwrap_or("");
     let answer = if matches!(cmd, "report" | "notifications") {
-        match store::open_readonly(db_path) {
-            Ok(ro) => handle(&ro, req, bus).unwrap_or_else(|e| json!({"error": e.to_string()})),
-            Err(_) => {
-                let db = writer.lock().map_err(|_| anyhow!("Lock error"))?;
-                handle(&db, req, bus).unwrap_or_else(|e| json!({"error": e.to_string()}))
-            }
-        }
+        let idx = rr.fetch_add(1, Ordering::Relaxed) % readers.len();
+        let db = readers[idx].lock().map_err(|_| anyhow!("Lock error"))?;
+        handle(&db, req, bus).unwrap_or_else(|e| json!({"error": e.to_string()}))
     } else {
         let db = writer.lock().map_err(|_| anyhow!("Lock error"))?;
         handle(&db, req, bus).unwrap_or_else(|e| json!({"error": e.to_string()}))
@@ -285,7 +282,13 @@ fn agent() -> Result<()> {
         .map_err(|_| anyhow!("Service is already running"))?;
     let path = root.join("history.db");
     let db = store::open(&path)?;
+    let _ = store::compact_bloated_files(&db);
     let commands = Arc::new(Mutex::new(store::open(&path)?));
+    let readers = Arc::new([
+        Mutex::new(store::open_readonly(&path)?),
+        Mutex::new(store::open_readonly(&path)?),
+    ]);
+    let rr = Arc::new(AtomicUsize::new(0));
     let (events, rx) = bounded(262_144);
     let (files_tx, file_rx) = bounded(65_536);
     let bus = Bus {
@@ -306,20 +309,20 @@ fn agent() -> Result<()> {
         fs::set_permissions(&ep, fs::Permissions::from_mode(0o640))?;
     }
     let b = bus.clone();
-    let db_path = path.clone();
     thread::spawn(move || {
         for socket in listener.incoming().flatten() {
             let k = key.clone();
-            let p = db_path.clone();
+            let r = Arc::clone(&readers);
+            let rr_c = Arc::clone(&rr);
             let w = Arc::clone(&commands);
             let bus_c = b.clone();
             thread::spawn(move || {
-                let _ = serve(socket, &k, &p, &w, &bus_c);
+                let _ = serve(socket, &k, &r, &rr_c, &w, &bus_c);
             });
         }
     });
-    put(&db, "sensor", "Iniciando")?;
-    put(&db, "fileSensor", "Iniciando")?;
+    put(&db, "sensor", "Starting...")?;
+    put(&db, "fileSensor", "Starting...")?;
     put(&db, "started", &now().to_string())?;
     os::start(bus.clone());
     #[cfg(windows)]
@@ -340,14 +343,24 @@ fn agent() -> Result<()> {
         let advance = tick == 0 || last.elapsed() >= Duration::from_secs(1);
         if advance {
             last = Instant::now();
-            if tick % 86400 == 0 {
+            if tick == 0 {
                 engine.invalidate();
-                if let Err(e) = store::prune(&db) {
-                    issue(&db, &e.to_string())
-                }
                 if get(&db, "online", "1") == "1" {
                     intel::update(bus.clone(), false);
                 }
+            } else if tick % 86400 == 0 {
+                engine.invalidate();
+                if get(&db, "online", "1") == "1" {
+                    intel::update(bus.clone(), false);
+                }
+            }
+            if tick == 60 || (tick > 60 && tick % 86400 == 0) {
+                if let Err(e) = store::prune(&db) {
+                    issue(&db, &e.to_string())
+                }
+            }
+            if tick > 0 && tick % 60 == 0 {
+                store::checkpoint(&db);
             }
             if tick == 15 || (tick > 15 && tick % 21600 == 0) {
                 if get(&db, "online", "1") == "1" {

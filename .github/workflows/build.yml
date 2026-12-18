@@ -15,7 +15,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libgtk-3-dev librsvg2-dev libbpf-dev clang
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libgtk-3-dev librsvg2-dev libbpf-dev clang rpm zstd
       - name: Windows build dependencies
         if: runner.os == 'Windows'
         run: |
@@ -123,8 +123,11 @@ jobs:
           mkdir -p release
           cp artifacts/Pulso-Windows-x64.exe release/
           cp artifacts/Pulso-Linux-amd64.deb release/
+          cp artifacts/Pulso-Linux-x86_64.rpm release/
+          cp artifacts/Pulso-Linux-x86_64.pkg.tar.zst release/
+          cp artifacts/Pulso-Linux-x86_64.tar.gz release/
           cp artifacts/Pulso-Android.apk release/
-          (cd release && sha256sum Pulso-Windows-x64.exe Pulso-Linux-amd64.deb Pulso-Android.apk > SHA256SUMS.txt)
+          (cd release && sha256sum Pulso-Windows-x64.exe Pulso-Linux-amd64.deb Pulso-Linux-x86_64.rpm Pulso-Linux-x86_64.pkg.tar.zst Pulso-Linux-x86_64.tar.gz Pulso-Android.apk > SHA256SUMS.txt)
           VERSION=$(awk -F'"' '/^version *=/{print $2; exit}' Cargo.toml)
           TAG="v${VERSION}"
           COMMIT="${GITHUB_SHA}"
@@ -133,9 +136,15 @@ jobs:
           NOTES=$(git log -1 --pretty=%s)
           WIN_SHA=$(sha256sum release/Pulso-Windows-x64.exe | awk '{print $1}')
           LIN_SHA=$(sha256sum release/Pulso-Linux-amd64.deb | awk '{print $1}')
+          RPM_SHA=$(sha256sum release/Pulso-Linux-x86_64.rpm | awk '{print $1}')
+          ARCH_SHA=$(sha256sum release/Pulso-Linux-x86_64.pkg.tar.zst | awk '{print $1}')
+          TAR_SHA=$(sha256sum release/Pulso-Linux-x86_64.tar.gz | awk '{print $1}')
           AND_SHA=$(sha256sum release/Pulso-Android.apk | awk '{print $1}')
           WIN_SIZE=$(stat -c%s release/Pulso-Windows-x64.exe)
           LIN_SIZE=$(stat -c%s release/Pulso-Linux-amd64.deb)
+          RPM_SIZE=$(stat -c%s release/Pulso-Linux-x86_64.rpm)
+          ARCH_SIZE=$(stat -c%s release/Pulso-Linux-x86_64.pkg.tar.zst)
+          TAR_SIZE=$(stat -c%s release/Pulso-Linux-x86_64.tar.gz)
           AND_SIZE=$(stat -c%s release/Pulso-Android.apk)
           jq -n \
             --arg version "$VERSION" \
@@ -146,9 +155,15 @@ jobs:
             --arg notes "$NOTES" \
             --arg win_sha "$WIN_SHA" \
             --arg lin_sha "$LIN_SHA" \
+            --arg rpm_sha "$RPM_SHA" \
+            --arg arch_sha "$ARCH_SHA" \
+            --arg tar_sha "$TAR_SHA" \
             --arg and_sha "$AND_SHA" \
             --argjson win_size "$WIN_SIZE" \
             --argjson lin_size "$LIN_SIZE" \
+            --argjson rpm_size "$RPM_SIZE" \
+            --argjson arch_size "$ARCH_SIZE" \
+            --argjson tar_size "$TAR_SIZE" \
             --argjson and_size "$AND_SIZE" \
             --arg repo "$GITHUB_REPOSITORY" \
             '{
@@ -170,6 +185,24 @@ jobs:
                   url: ("https://github.com/" + $repo + "/releases/download/" + $tag + "/Pulso-Linux-amd64.deb"),
                   sha256: $lin_sha,
                   size: $lin_size
+                },
+                "linux-rpm": {
+                  name: "Pulso-Linux-x86_64.rpm",
+                  url: ("https://github.com/" + $repo + "/releases/download/" + $tag + "/Pulso-Linux-x86_64.rpm"),
+                  sha256: $rpm_sha,
+                  size: $rpm_size
+                },
+                "linux-arch": {
+                  name: "Pulso-Linux-x86_64.pkg.tar.zst",
+                  url: ("https://github.com/" + $repo + "/releases/download/" + $tag + "/Pulso-Linux-x86_64.pkg.tar.zst"),
+                  sha256: $arch_sha,
+                  size: $arch_size
+                },
+                "linux-tarball": {
+                  name: "Pulso-Linux-x86_64.tar.gz",
+                  url: ("https://github.com/" + $repo + "/releases/download/" + $tag + "/Pulso-Linux-x86_64.tar.gz"),
+                  sha256: $tar_sha,
+                  size: $tar_size
                 },
                 "android-apk": {
                   name: "Pulso-Android.apk",
@@ -193,10 +226,10 @@ jobs:
           SHORT_COMMIT="${GITHUB_SHA:0:7}"
           git tag -f "$TAG" "${GITHUB_SHA}"
           git push -f origin "refs/tags/${TAG}"
-          BODY=$(printf "Pulse \`%s\` (\`%s\`) for Windows, Linux, and Android.\n\n### SHA-256 Checksums\n\`\`\`\n%s\n\`\`\`" "$TAG" "$SHORT_COMMIT" "$(cat release/SHA256SUMS.txt)")
+          BODY=$(printf "Pulse \`%s\` (\`%s\`) for Windows, Linux (.deb, .rpm, Arch, universal .tar.gz), and Android.\n\n### SHA-256 Checksums\n\`\`\`\n%s\n\`\`\`" "$TAG" "$SHORT_COMMIT" "$(cat release/SHA256SUMS.txt)")
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --title "Pulse $TAG" --notes "$BODY" --target main --latest
-            gh release upload "$TAG" release/Pulso-Windows-x64.exe release/Pulso-Linux-amd64.deb release/Pulso-Android.apk release/latest.json release/SHA256SUMS.txt --clobber
+            gh release upload "$TAG" release/Pulso-Windows-x64.exe release/Pulso-Linux-amd64.deb release/Pulso-Linux-x86_64.rpm release/Pulso-Linux-x86_64.pkg.tar.zst release/Pulso-Linux-x86_64.tar.gz release/Pulso-Android.apk release/latest.json release/SHA256SUMS.txt --clobber
           else
-            gh release create "$TAG" release/Pulso-Windows-x64.exe release/Pulso-Linux-amd64.deb release/Pulso-Android.apk release/latest.json release/SHA256SUMS.txt --title "Pulse $TAG" --notes "$BODY" --target main --latest
+            gh release create "$TAG" release/Pulso-Windows-x64.exe release/Pulso-Linux-amd64.deb release/Pulso-Linux-x86_64.rpm release/Pulso-Linux-x86_64.pkg.tar.zst release/Pulso-Linux-x86_64.tar.gz release/Pulso-Android.apk release/latest.json release/SHA256SUMS.txt --title "Pulse $TAG" --notes "$BODY" --target main --latest
           fi

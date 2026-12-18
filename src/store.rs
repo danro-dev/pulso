@@ -7,6 +7,7 @@ pub fn open(path: &Path) -> Result<Connection> {
     db.execute_batch("
     PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;
     PRAGMA cache_size=-16000; PRAGMA temp_store=MEMORY; PRAGMA mmap_size=134217728;
+    PRAGMA wal_autocheckpoint=1000;
     CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS apps(id INTEGER PRIMARY KEY,path TEXT UNIQUE NOT NULL,name TEXT NOT NULL,mode INTEGER NOT NULL DEFAULT 0,blocked INTEGER NOT NULL DEFAULT 0,reason TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT '');
     CREATE TABLE IF NOT EXISTS flows(ts INTEGER NOT NULL,app INTEGER NOT NULL,pid INTEGER,service TEXT,local TEXT,src INTEGER,ip TEXT,port INTEGER,proto TEXT,route TEXT,country TEXT,rx INTEGER,tx INTEGER);
@@ -15,6 +16,8 @@ pub fn open(path: &Path) -> Result<Connection> {
     CREATE INDEX IF NOT EXISTS froute ON flows(route,ts);
     CREATE TABLE IF NOT EXISTS daily(day TEXT,app INTEGER,route TEXT,rx INTEGER,tx INTEGER,PRIMARY KEY(day,app,route)) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS daily_app ON daily(app,day);
+    CREATE TABLE IF NOT EXISTS daily_country(day TEXT,app INTEGER,country TEXT,rx INTEGER,tx INTEGER,PRIMARY KEY(day,app,country)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS daily_country_app ON daily_country(app,day);
     CREATE TABLE IF NOT EXISTS adapters(ts INTEGER,name TEXT,route TEXT,rx INTEGER,tx INTEGER);
     CREATE INDEX IF NOT EXISTS adtime ON adapters(ts);
     CREATE TABLE IF NOT EXISTS paths(id INTEGER PRIMARY KEY,path TEXT NOT NULL UNIQUE);
@@ -74,6 +77,31 @@ pub fn register(db: &Connection, path: &str) -> Result<i64> {
     )?;
     Ok(db.query_row("SELECT id FROM apps WHERE path=?", [path], |r| r.get(0))?)
 }
+pub fn compact_bloated_files(db: &Connection) -> Result<bool> {
+    let span: i64 = db
+        .query_row(
+            "SELECT coalesce(max(rowid) - min(rowid), 0) FROM files",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+    if span <= 250_000 {
+        return Ok(false);
+    }
+    db.execute_batch(
+        "DROP TABLE IF EXISTS files;
+         DROP TABLE IF EXISTS paths;
+         CREATE TABLE paths(id INTEGER PRIMARY KEY,path TEXT NOT NULL UNIQUE);
+         CREATE TABLE files(ts INTEGER,app INTEGER,pid INTEGER,file INTEGER,op INTEGER);
+         CREATE INDEX filetime ON files(ts);
+         CREATE INDEX fileapp ON files(app,ts);
+         PRAGMA wal_checkpoint(TRUNCATE);",
+    )?;
+    Ok(true)
+}
+pub fn checkpoint(db: &Connection) {
+    let _ = db.execute_batch("PRAGMA wal_checkpoint(PASSIVE);");
+}
 pub fn prune(db: &Connection) -> Result<()> {
     let years = get(db, "years", "2")
         .parse::<u32>()
@@ -88,18 +116,31 @@ pub fn prune(db: &Connection) -> Result<()> {
         .unwrap()
         .and_local_timezone(Local)
         .earliest()
-        .ok_or_else(|| anyhow!("Hora local no válida"))?
+        .ok_or_else(|| anyhow!("Invalid local time"))?
         .timestamp();
+    let file_cutoff = now() - 7 * 86400;
     let tx = db.unchecked_transaction()?;
-    for table in ["flows", "adapters", "alerts", "files", "issues", "captures"] {
+    for table in ["flows", "adapters", "alerts", "issues", "captures"] {
         tx.execute(&format!("DELETE FROM {table} WHERE ts<?"), [cutoff])?;
     }
+    tx.execute("DELETE FROM files WHERE ts<?", [file_cutoff])?;
+    if let Ok(Some(max_id)) = tx.query_row("SELECT max(rowid) FROM files", [], |r| r.get::<_, Option<i64>>(0)) {
+        let min_id: i64 = tx
+            .query_row("SELECT coalesce(min(rowid), 0) FROM files", [], |r| r.get(0))
+            .unwrap_or(0);
+        if max_id - min_id > 100_000 {
+            tx.execute("DELETE FROM files WHERE rowid <= ?", [max_id - 100_000])?;
+        }
+    }
     tx.execute("DELETE FROM daily WHERE day<?", [first.to_string()])?;
+    tx.execute("DELETE FROM daily_country WHERE day<?", [first.to_string()])?;
     tx.execute("DELETE FROM exceptions WHERE until<=?", [now()])?;
-    tx.execute(
-        "DELETE FROM paths WHERE id NOT IN (SELECT file FROM files) ",
-        [],
-    )?;
+    let empty_files: i64 = tx
+        .query_row("SELECT coalesce(max(rowid), 0) FROM files", [], |r| r.get(0))
+        .unwrap_or(0);
+    if empty_files == 0 {
+        tx.execute("DELETE FROM paths", [])?;
+    }
     tx.commit()?;
     Ok(())
 }
@@ -168,13 +209,17 @@ pub fn report(db: &Connection, req: &Value) -> Result<Value> {
         result["alerts"] = json!(rows(db,"SELECT e.*,a.name,a.path,a.blocked,a.status,x.until FROM alerts e JOIN apps a ON e.app=a.id LEFT JOIN exceptions x ON x.app=e.app AND x.ip=e.ip WHERE (?1=0 OR e.app=?1) ORDER BY e.id DESC LIMIT 100",[id])?);
     }
     if view == "map" || view == "home" || id > 0 {
-        result["countries"]=json!(rows(db,"SELECT country,sum(rx) rx,sum(tx) tx FROM flows WHERE ts>=?1 AND (?2=0 OR app=?2) AND route IN ('Directo','VPN','Sin determinar') GROUP BY country ORDER BY sum(tx+rx) DESC",params![day,id])?);
+        let mut countries = rows(db,"SELECT country,sum(rx) rx,sum(tx) tx FROM daily_country WHERE day>=?1 AND (?2=0 OR app=?2) GROUP BY country ORDER BY sum(tx+rx) DESC",params![start,id])?;
+        if countries.is_empty() {
+            countries = rows(db,"SELECT country,sum(rx) rx,sum(tx) tx FROM flows WHERE ts>=?1 AND (?2=0 OR app=?2) AND route IN ('Directo','VPN','Sin determinar') GROUP BY country ORDER BY sum(tx+rx) DESC",params![day,id])?;
+        }
+        result["countries"] = json!(countries);
     }
     if full || matches!(view, "apps" | "map") {
         let filter = req["filter"].as_str().unwrap_or("");
         let route = req["route"].as_str().unwrap_or("");
         let q = req["q"].as_str().unwrap_or("");
-        let mut flows = rows(db,"SELECT f.*,a.name FROM flows f JOIN apps a ON a.id=f.app WHERE ts>=?1 AND (?2=0 OR app=?2) AND (?3='' OR country=?3) AND (?5='' OR f.route=?5) AND (?6='' OR instr(lower(f.ip),lower(?6))>0 OR instr(lower(a.name),lower(?6))>0 OR instr(lower(f.proto),lower(?6))>0 OR cast(f.port as text)=?6) ORDER BY f.ts DESC,f.rowid DESC LIMIT 80 OFFSET ?4",params![day,id,filter,offset,route,q])?;
+        let mut flows = rows(db,"SELECT f.*,a.name FROM flows f JOIN apps a ON a.id=f.app WHERE ts>=?1 AND (?2=0 OR app=?2) AND (?3='' OR country=?3) AND (?5='' OR f.route=?5) AND (?6='' OR instr(lower(f.ip),lower(?6))>0 OR instr(lower(a.name),lower(?6))>0 OR instr(lower(f.proto),lower(?6))>0 OR cast(f.port as text)=?6) ORDER BY f.ts DESC LIMIT 80 OFFSET ?4",params![day,id,filter,offset,route,q])?;
         for f in &mut flows {
             let port = f["port"].as_u64().unwrap_or(0) as u16;
             let proto = f["proto"].as_str().unwrap_or("");
@@ -191,7 +236,7 @@ pub fn report(db: &Connection, req: &Value) -> Result<Value> {
     if view == "files" || id > 0 {
         let path = req["path"].as_str().unwrap_or("");
         let op = req["op"].as_i64().unwrap_or(-1);
-        result["files"]=json!(rows(db,"SELECT f.ts,f.pid,f.op,p.path,a.name,f.app FROM files f JOIN paths p ON p.id=f.file JOIN apps a ON a.id=f.app WHERE ts>=?1 AND (?2=0 OR app=?2) AND (?3='' OR instr(lower(p.path),lower(?3))>0) AND (?5=-1 OR f.op=?5) ORDER BY f.ts DESC,f.rowid DESC LIMIT 80 OFFSET ?4",params![day,id,path,offset,op])?);
+        result["files"]=json!(rows(db,"SELECT f.ts,f.pid,f.op,p.path,a.name,f.app FROM files f JOIN paths p ON p.id=f.file JOIN apps a ON a.id=f.app WHERE ts>=?1 AND (?2=0 OR app=?2) AND (?3='' OR instr(lower(p.path),lower(?3))>0) AND (?5=-1 OR f.op=?5) ORDER BY f.ts DESC LIMIT 80 OFFSET ?4",params![day,id,path,offset,op])?);
     }
     if id > 0 {
         let mut stmt = db.prepare_cached("SELECT ts,ip,length(data),substr(data,1,1500) FROM captures WHERE app=? ORDER BY rowid DESC LIMIT 32")?;

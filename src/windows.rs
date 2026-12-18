@@ -64,7 +64,7 @@ pub fn start(bus: Bus) {
         .build();
     let tx = bus.clone();
     let mut names: HashMap<usize, String> = HashMap::new();
-    let mut last_file: (u32, usize, u8, i64) = (0, 0, 0, 0);
+    let mut last_files: HashMap<(u32, usize, u8), i64> = HashMap::new();
     let files = Provider::kernel(&FILE_IO_PROVIDER)
         .add_callback(move |record, locator| {
             let op = record.opcode();
@@ -87,7 +87,7 @@ pub fn start(bus: Bus) {
                 {
                     if names.len() > 500000 {
                         names.clear();
-                        tx.issue("Se reinició el índice de archivos activos".into());
+                        tx.issue("Active file index reset".into());
                     }
                     names.insert(obj, path.trim_end_matches('\0').to_string());
                 }
@@ -112,6 +112,20 @@ pub fn start(bus: Bus) {
                 || low.starts_with(r"\device\afd")
                 || low.starts_with(r"\device\condrv")
                 || low.starts_with(r"\device\mup\")
+                || low.contains(r"\windows\")
+                || low.contains(r"\programdata\microsoft\windows defender\")
+                || low.contains(r"\$mft")
+                || low.contains(r"\$logfile")
+                || low.contains(r"\$extend")
+                || low.contains(r"\appdata\local\temp\")
+                || low.contains(r"\appdata\local\microsoft\windows\")
+                || low.contains(r"\system volume information\")
+                || low.contains(r"\cache\")
+                || low.contains(r"\code cache\")
+                || low.contains(r"\gpucache\")
+                || low.contains(r"\.git\objects\")
+                || low.contains(r"\node_modules\")
+                || low.contains(r"\target\")
             {
                 return;
             }
@@ -122,10 +136,16 @@ pub fn start(bus: Bus) {
                 _ => 3,
             };
             let ts_sec = now();
-            if last_file == (pid, obj, op_code, ts_sec) {
+            if last_files.len() > 4096 {
+                last_files.clear();
+            }
+            if last_files
+                .get(&(pid, obj, op_code))
+                .is_some_and(|&prev| ts_sec - prev < 10)
+            {
                 return;
             }
-            last_file = (pid, obj, op_code, ts_sec);
+            last_files.insert((pid, obj, op_code), ts_sec);
             tx.send_file(pid, path, op_code);
         })
         .build();
@@ -141,7 +161,7 @@ pub fn start(bus: Bus) {
             .start_and_process();
         match trace {
             Ok(handle) => {
-                bus.send(Event::Status("sensor", "ETW · TCP y UDP".into()));
+                bus.send(Event::Status("sensor", "ETW · TCP & UDP".into()));
                 bus.send(Event::Status("fileSensor", "ETW FileIo".into()));
                 let _keep_alive = handle;
                 loop {

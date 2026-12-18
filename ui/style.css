@@ -338,6 +338,7 @@ p { margin: 8px 0; color: var(--mut); overflow-wrap: anywhere; }
 .kpiIcon.vpn { background: color-mix(in srgb, var(--vpn) 15%, transparent); color: var(--vpn); }
 .kpiIcon.warn { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
 
+#prefs { display: grid; gap: 15px; }
 .grid { display: grid; grid-template-columns: 1.12fr 1fr; gap: 15px; }
 .kpiGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; }
 .kpi {
@@ -662,7 +663,7 @@ tbody tr[data-app]:hover { background: var(--line); cursor: pointer; }
 .mcpBrand svg { width: 22px; height: 22px; display: block; }
 .mcpBrand.chatgpt { background: #10a37f1f; color: #10a37f; }
 .mcpBrand.claude { background: #d977571f; color: #d97757; }
-.mcpBrand.antigravity { background: linear-gradient(135deg, #2563eb24, #06b6d424); color: #2563eb; }
+.mcpBrand.antigravity { background: linear-gradient(135deg, #4285f418, #34a85318, #fbbc0418, #ea433518); }
 .mcpCard p { margin: 0; font-size: 12.5px; line-height: 1.45; }
 .mcpCard button { width: 100%; margin-top: auto; }
 .mcpCode { margin-top: 12px; }

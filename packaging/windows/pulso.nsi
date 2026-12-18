@@ -32,7 +32,7 @@ Section "Pulso"
  File "..\..\target\release\pulso-agent.exe"
  WriteUninstaller "$INSTDIR\Uninstall.exe"
  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pulso" "DisplayName" "Pulse"
- WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pulso" "DisplayVersion" "0.2.1"
+ WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pulso" "DisplayVersion" "0.3.0"
  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pulso" "Publisher" "danro-dev"
  WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pulso" "NoModify" 1
  WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pulso" "NoRepair" 1

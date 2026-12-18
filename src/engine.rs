@@ -17,6 +17,7 @@ pub struct Engine {
     exceptions: HashSet<(i64, IpAddr)>,
     active: HashSet<i64>,
     armed: HashMap<i64, i64>,
+    file_recent: HashMap<(i64, i64, u8), i64>,
     tunnels: Vec<String>,
     last_problem: String,
     watch: bool,
@@ -335,13 +336,17 @@ impl Engine {
         let tx = db.unchecked_transaction()?;
         let mut totals: HashMap<Key, (i64, i64)> = HashMap::new();
         let mut seen_files: HashSet<(i64, i64, u32, i64, u8)> = HashSet::new();
+        let mut file_inserts: usize = 0;
+        if self.file_recent.len() > 8192 {
+            self.file_recent.clear();
+        }
         for (ts, event) in batch {
             match event {
                 Event::Refresh => self.initialized = false,
                 Event::Issue(note) => issue(&tx, &note),
                 Event::Status(key, v) => put(&tx, key, &v)?,
                 Event::File(pid, file, op) => {
-                    if !self.watch || pid == std::process::id() {
+                    if !self.watch || pid == std::process::id() || file_inserts >= 150 {
                         continue;
                     }
                     let path = self.name(pid);
@@ -360,7 +365,16 @@ impl Engine {
                         self.paths.insert(file, fid);
                         fid
                     };
+                    if self
+                        .file_recent
+                        .get(&(id, fid, op))
+                        .is_some_and(|&prev| ts - prev < 30)
+                    {
+                        continue;
+                    }
                     if seen_files.insert((ts, id, pid, fid, op)) {
+                        self.file_recent.insert((id, fid, op), ts);
+                        file_inserts += 1;
                         tx.prepare_cached("INSERT INTO files VALUES(?,?,?,?,?)")?
                             .execute(params![ts, id, pid, fid, op])?;
                     }
@@ -445,6 +459,10 @@ impl Engine {
                 .date_naive()
                 .to_string();
             tx.prepare_cached("INSERT INTO daily VALUES(?,?,?,?,?) ON CONFLICT(day,app,route) DO UPDATE SET rx=rx+excluded.rx,tx=tx+excluded.tx")?.execute(params![date,k.id,k.route,rx,up])?;
+            if !country.is_empty() && matches!(k.route.as_str(), "Directo" | "VPN" | "Sin determinar") {
+                tx.prepare_cached("INSERT INTO daily_country VALUES(?,?,?,?,?) ON CONFLICT(day,app,country) DO UPDATE SET rx=rx+excluded.rx,tx=tx+excluded.tx")?
+                    .execute(params![date, k.id, country, rx, up])?;
+            }
         }
         tx.commit()?;
         Ok(())

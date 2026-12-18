@@ -1,0 +1,29 @@
+pkgname=pulso
+pkgver=0.3.0
+pkgrel=1
+pkgdesc="Local per-application network monitor, DPI inspector, and firewall"
+arch=('x86_64')
+url="https://github.com/danro-dev/pulso"
+license=('MIT')
+depends=('systemd' 'webkit2gtk-4.1' 'gtk3' 'libbpf' 'libayatana-appindicator' 'libnotify')
+makedepends=('rust' 'cargo' 'clang')
+source=("pulso-${pkgver}.tar.gz::https://github.com/danro-dev/pulso/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cd "$srcdir/pulso-${pkgver}"
+  export PULSO_COMMIT="v${pkgver}"
+  cargo build --locked --release
+}
+
+package() {
+  cd "$srcdir/pulso-${pkgver}"
+  install -Dm755 target/release/pulso "$pkgdir/usr/bin/pulso"
+  install -Dm755 target/release/pulso-agent "$pkgdir/usr/lib/pulso/pulso-agent"
+  install -Dm644 icons/icon.png "$pkgdir/usr/share/pixmaps/pulso.png"
+  install -Dm644 packaging/linux/pulso.service "$pkgdir/usr/lib/systemd/system/pulso.service"
+  install -Dm644 packaging/linux/pulso.desktop "$pkgdir/usr/share/applications/pulso.desktop"
+  sed 's|^Exec=.*|Exec=/usr/bin/pulso --notify|' packaging/linux/pulso.desktop \
+    | install -Dm644 /dev/stdin "$pkgdir/etc/xdg/autostart/pulso.desktop"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/${pkgname}/LICENSE"
+}

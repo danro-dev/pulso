@@ -446,3 +446,60 @@ fn file_events_coalesce_within_same_second_and_settings_view_is_lightweight() {
     assert_eq!(settings_rep["apps"].as_array().unwrap().len(), 0);
     assert_eq!(settings_rep["months"].as_array().unwrap().len(), 0);
 }
+#[test]
+fn linux_multi_distro_target_selection() {
+    assert_eq!(update::select_linux_target(true, false, false, true, true, true), "linux-amd64");
+    assert_eq!(update::select_linux_target(false, true, false, true, true, true), "linux-rpm");
+    assert_eq!(update::select_linux_target(false, false, true, true, true, true), "linux-arch");
+    assert_eq!(update::select_linux_target(false, false, false, true, false, false), "linux-amd64");
+    assert_eq!(update::select_linux_target(false, false, false, false, true, false), "linux-rpm");
+    assert_eq!(update::select_linux_target(false, false, false, false, false, true), "linux-arch");
+    assert_eq!(update::select_linux_target(false, false, false, false, false, false), "linux-tarball");
+
+    let hash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    let raw = serde_json::json!({
+        "version": "0.3.0",
+        "commit": "deadbeef1234567890",
+        "short_commit": "deadbee",
+        "assets": {
+            "linux-rpm": {
+                "name": "Pulso-Linux-x86_64.rpm",
+                "url": format!("{}v0.3.0/Pulso-Linux-x86_64.rpm", update::ALLOWED_PREFIX),
+                "sha256": hash,
+                "size": 100
+            },
+            "linux-arch": {
+                "name": "Pulso-Linux-x86_64.pkg.tar.zst",
+                "url": format!("{}v0.3.0/Pulso-Linux-x86_64.pkg.tar.zst", update::ALLOWED_PREFIX),
+                "sha256": hash,
+                "size": 100
+            },
+            "linux-tarball": {
+                "name": "Pulso-Linux-x86_64.tar.gz",
+                "url": format!("{}v0.3.0/Pulso-Linux-x86_64.tar.gz", update::ALLOWED_PREFIX),
+                "sha256": hash,
+                "size": 100
+            }
+        }
+    }).to_string();
+    assert_eq!(update::parse_manifest(&raw, "linux-rpm").unwrap().asset.name, "Pulso-Linux-x86_64.rpm");
+    assert_eq!(update::parse_manifest(&raw, "linux-arch").unwrap().asset.name, "Pulso-Linux-x86_64.pkg.tar.zst");
+    assert_eq!(update::parse_manifest(&raw, "linux-tarball").unwrap().asset.name, "Pulso-Linux-x86_64.tar.gz");
+}
+#[test]
+fn daily_country_aggregation_and_file_compaction() {
+    let db = setup();
+    put(&db, "online", "0").unwrap();
+    let app_id = store::register(&db, "/usr/bin/demo-app").unwrap();
+    let today = chrono::Local::now().date_naive().to_string();
+    db.execute(
+        "INSERT INTO daily_country VALUES(?,?,?,?,?)",
+        params![today, app_id, "DE", 1200_i64, 300_i64],
+    ).unwrap();
+    let rep = store::report(&db, &json!({"view":"map","period":"today"})).unwrap();
+    let countries = rep["countries"].as_array().unwrap();
+    assert_eq!(countries.len(), 1);
+    assert_eq!(countries[0]["country"], "DE");
+    assert_eq!(countries[0]["rx"], 1200);
+    assert!(!store::compact_bloated_files(&db).unwrap());
+}

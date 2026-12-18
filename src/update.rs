@@ -31,6 +31,34 @@ pub struct Manifest {
     pub asset: AssetInfo,
 }
 
+pub fn select_linux_target(
+    has_dpkg_pkg: bool,
+    has_rpm_pkg: bool,
+    has_pacman_pkg: bool,
+    has_dpkg: bool,
+    has_rpm: bool,
+    has_pacman: bool,
+) -> &'static str {
+    if has_dpkg_pkg {
+        return "linux-amd64";
+    }
+    if has_rpm_pkg {
+        return "linux-rpm";
+    }
+    if has_pacman_pkg {
+        return "linux-arch";
+    }
+    if has_dpkg {
+        "linux-amd64"
+    } else if has_rpm {
+        "linux-rpm"
+    } else if has_pacman {
+        "linux-arch"
+    } else {
+        "linux-tarball"
+    }
+}
+
 pub fn target_key() -> &'static str {
     #[cfg(windows)]
     {
@@ -38,7 +66,28 @@ pub fn target_key() -> &'static str {
     }
     #[cfg(target_os = "linux")]
     {
-        "linux-amd64"
+        let has_cmd = |bin: &str| {
+            Command::new("sh")
+                .args(["-c", &format!("command -v {bin} >/dev/null 2>&1")])
+                .status()
+                .is_ok_and(|s| s.success())
+        };
+        let has_pkg = |cmd: &str, args: &[&str]| {
+            Command::new(cmd)
+                .args(args)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success())
+        };
+        select_linux_target(
+            has_pkg("dpkg-query", &["-s", "pulso"]),
+            has_pkg("rpm", &["-q", "pulso"]),
+            has_pkg("pacman", &["-Q", "pulso"]),
+            has_cmd("dpkg"),
+            has_cmd("rpm"),
+            has_cmd("pacman"),
+        )
     }
 }
 
@@ -206,13 +255,25 @@ pub fn spawn_installer(path: &Path) -> Result<()> {
 
     #[cfg(target_os = "linux")]
     {
-        ensure!(
-            canon.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("deb")).unwrap_or(false),
-            "Se esperaba un paquete .deb"
-        );
+        let name = canon
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let script = if name.ends_with(".deb") {
+            "sleep 2 && DEBIAN_FRONTEND=noninteractive apt-get install -y \"$1\""
+        } else if name.ends_with(".rpm") {
+            "sleep 2 && if command -v dnf >/dev/null 2>&1; then dnf install -y \"$1\"; elif command -v zypper >/dev/null 2>&1; then zypper --non-interactive install --allow-unsigned-rpm \"$1\"; else rpm -Uvh \"$1\"; fi"
+        } else if name.ends_with(".pkg.tar.zst") {
+            "sleep 2 && pacman -U --noconfirm \"$1\""
+        } else if name.ends_with(".tar.gz") {
+            "sleep 2 && d=$(mktemp -d) && tar -xzf \"$1\" -C \"$d\" && \"$d\"/pulso-*/install.sh --upgrade && rm -rf \"$d\""
+        } else {
+            return Err(anyhow!("Unsupported Linux installer format"));
+        };
         Command::new("sh")
             .arg("-c")
-            .arg("sleep 2 && DEBIAN_FRONTEND=noninteractive apt-get install -y \"$1\"")
+            .arg(script)
             .arg("_")
             .arg(&canon)
             .stdin(Stdio::null())
@@ -231,7 +292,7 @@ pub fn check(bus: Bus, auto_apply: bool, attempted_commit: String, force: bool) 
         let res = (|| -> Result<Manifest> {
             bus.send(Event::Status(
                 "updateStatus",
-                "Comprobando actualizaciones...".into(),
+                "Checking for updates...".into(),
             ));
             let bytes = fetch_bytes(MANIFEST_URL, 256 * 1024)?;
             let text = std::str::from_utf8(&bytes)?;
@@ -256,7 +317,7 @@ pub fn check(bus: Bus, auto_apply: bool, attempted_commit: String, force: bool) 
                         bus.send(Event::Status("updateAttempted", m.commit.clone()));
                         bus.send(Event::Status(
                             "updateStatus",
-                            format!("Descargando {} ({})...", m.version, m.short_commit),
+                            format!("Downloading v{} ({})...", m.version, m.short_commit),
                         ));
                         match download_and_verify(&m) {
                             Ok(path) => {
@@ -266,13 +327,13 @@ pub fn check(bus: Bus, auto_apply: bool, attempted_commit: String, force: bool) 
                                 ));
                                 bus.send(Event::Status(
                                     "updateStatus",
-                                    format!("Instalando {} ({})...", m.version, m.short_commit),
+                                    format!("Installing v{} ({})...", m.version, m.short_commit),
                                 ));
                                 if let Err(e) = spawn_installer(&path) {
                                     bus.send(Event::Status("updateError", e.to_string()));
                                     bus.send(Event::Status(
                                         "updateStatus",
-                                        "Error al iniciar instalador".into(),
+                                        "Failed to start installer".into(),
                                     ));
                                 }
                             }
@@ -280,20 +341,20 @@ pub fn check(bus: Bus, auto_apply: bool, attempted_commit: String, force: bool) 
                                 bus.send(Event::Status("updateError", e.to_string()));
                                 bus.send(Event::Status(
                                     "updateStatus",
-                                    "Error al descargar actualización".into(),
+                                    "Failed to download update".into(),
                                 ));
                             }
                         }
                     } else {
                         bus.send(Event::Status(
                             "updateStatus",
-                            format!("Disponible: {} ({})", m.version, m.short_commit),
+                            format!("Available: v{} ({})", m.version, m.short_commit),
                         ));
                     }
                 } else {
                     bus.send(Event::Status("updateAvailable", "0".into()));
                     bus.send(Event::Status("updateStagedPath", String::new()));
-                    bus.send(Event::Status("updateStatus", "Actualizado".into()));
+                    bus.send(Event::Status("updateStatus", "Up to date".into()));
                 }
             }
             Err(e) => {
@@ -301,7 +362,7 @@ pub fn check(bus: Bus, auto_apply: bool, attempted_commit: String, force: bool) 
                     bus.send(Event::Status("updateError", e.to_string()));
                     bus.send(Event::Status(
                         "updateStatus",
-                        "Error al comprobar".into(),
+                        "Update check failed".into(),
                     ));
                 }
             }
@@ -347,7 +408,7 @@ pub fn apply(db: &Connection, bus: &Bus) -> Result<Value> {
         put(
             db,
             "updateStatus",
-            &format!("Descargando {} ({})...", version, short_commit),
+            &format!("Downloading v{} ({})...", version, short_commit),
         )?;
         let path = download_and_verify(&manifest)?;
         let path_str = path.to_string_lossy().into_owned();
@@ -355,7 +416,7 @@ pub fn apply(db: &Connection, bus: &Bus) -> Result<Value> {
         put(
             db,
             "updateStatus",
-            &format!("Instalando {} ({})...", version, short_commit),
+            &format!("Installing v{} ({})...", version, short_commit),
         )?;
         spawn_installer(&path)?;
         bus.send(Event::Refresh);

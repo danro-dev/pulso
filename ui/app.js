@@ -632,9 +632,9 @@ const brandIcons = {
     svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="gemG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#3b82f6"/><stop offset="50%" stop-color="#8b5cf6"/><stop offset="100%" stop-color="#06b6d4"/></linearGradient></defs><path fill="url(#gemG)" d="M12 2c.6 5.2 4.8 9.4 10 10-5.2.6-9.4 4.8-10 10-.6-5.2-4.8-9.4-10-10 5.2-.6 9.4-4.8 10-10Z"/></svg>'
   },
   antigravity: {
-    bg: 'linear-gradient(135deg,#2563eb26,#06b6d426)',
+    bg: 'linear-gradient(135deg,#4285f418,#34a85318,#fbbc0418,#ea433518)',
     fg: '#2563eb',
-    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="M12 3 4.5 19.5l7.5-4 7.5 4L12 3Z"/><circle cx="12" cy="12" r="2.1" fill="#06b6d4"/></svg>'
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="agGrad" x1="2" y1="20" x2="22" y2="4" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#EA4335"/><stop offset="32%" stop-color="#FBBC04"/><stop offset="66%" stop-color="#34A853"/><stop offset="100%" stop-color="#4285F4"/></linearGradient></defs><path fill="url(#agGrad)" d="M12.02 2.4c-.7 0-1.34.42-1.66 1.09L3.35 19.12c-.46 1.02.52 2.08 1.54 1.61 2.29-1.05 4.41-3.36 7.11-3.36 2.7 0 4.82 2.31 7.11 3.36 1.02.47 2-.59 1.54-1.61L13.68 3.49c-.32-.67-.96-1.09-1.66-1.09Zm-.02 5.45 2.77 6.53a7.9 7.9 0 0 0-5.54 0l2.77-6.53Z"/></svg>'
   },
   microsoft: {
     bg: '#0078d41f',
@@ -659,12 +659,12 @@ const brandIcons = {
   chatgpt: {
     bg: '#10a37f1f',
     fg: '#10a37f',
-    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 3.5a3.7 3.7 0 0 1 3.2 1.9 3.7 3.7 0 0 1 4.4 4.8 3.7 3.7 0 0 1 0 5.6 3.7 3.7 0 0 1-4.4 4.8 3.7 3.7 0 0 1-6.4 0 3.7 3.7 0 0 1-4.4-4.8 3.7 3.7 0 0 1 0-5.6 3.7 3.7 0 0 1 4.4-4.8A3.7 3.7 0 0 1 12 3.5Zm0 5.2-2.9 1.7v3.3l2.9 1.7 2.9-1.7v-3.3L12 8.7Z"/></svg>'
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"/></svg>'
   },
   claude: {
     bg: '#d977571f',
     fg: '#d97757',
-    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5 4.2 16.5M6.5 4.8l11 14.4M17.5 4.8l-11 14.4"/></svg>'
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.2c.55 0 .92 3.1.92 6.8 0 .25.18.38.4.24 2.86-2.1 5.05-3.95 5.44-3.56.39.39-1.46 2.58-3.56 5.44-.14.22-.01.4.24.4 3.7 0 6.8.37 6.8.92s-3.1.92-6.8.92c-.25 0-.38.18-.24.4 2.1 2.86 3.95 5.05 3.56 5.44-.39.39-2.58-1.46-5.44-3.56-.22-.14-.4-.01-.4.24 0 3.7-.37 6.8-.92 6.8s-.92-3.1-.92-6.8c0-.25-.18-.38-.4-.24-2.86 2.1-5.05 3.95-5.44 3.56-.39-.39 1.46-2.58 3.56-5.44.14-.22.01-.4-.24-.4-3.7 0-6.8-.37-6.8-.92s3.1-.92 6.8-.92c.25 0 .38-.18.24-.4-2.1-2.86-3.95-5.05-3.56-5.44.39-.39 2.58 1.46 5.44 3.56.22.14.4.01.4-.24 0-3.7.37-6.8.92-6.8Z"/></svg>'
   },
   firefox: {
     bg: '#ff71391f',
@@ -1445,10 +1445,20 @@ function mcpPrompt(agent) {
   return `Use the local "pulso" MCP server in Antigravity to monitor network traffic and processes on this computer.\n\nMCP Config (mcp_config.json):\n${mcpSnippet()}\n\nRecommended workflow:\n- Triage: pulso_get_overview + pulso_analyze_traffic + pulso_list_destinations.\n- Deep inspection: pulso_inspect_app, pulso_list_files, and pulso_check_update.\n- Safe response: review pulso_list_alerts and confirm with me before isolating an app via pulso_block_app or editing pulso_update_risk_rules.`;
 }
 
+function localizeStatus(s) {
+  const v = String(s || '').trim();
+  if (!v) return '';
+  if (v === 'Iniciando' || v === 'Starting...' || v === 'Starting…') return lang === 'es' ? 'Iniciando…' : 'Starting…';
+  if (v === 'Comprobando actualizaciones...' || v === 'Checking for updates...') return t('checkingUpdates');
+  if (v === 'Actualizado' || v === 'Up to date') return t('upToDate');
+  if (v === 'ETW · TCP y UDP' || v === 'ETW · TCP & UDP') return 'ETW · TCP & UDP';
+  return v;
+}
+
 function preferences() {
   const check = (id, text) => `<label class="switch"><span>${text}</span><input type="checkbox" name="${id}" ${settings[id] !== '0' ? 'checked' : ''}></label>`;
   const mcpJson = mcpSnippet();
-  const ver = esc(data.version || '0.2.1');
+  const ver = esc(data.version || '0.3.0');
   const com = esc(data.commit || 'dev');
   const logoSvg = $('.logo svg')?.outerHTML || '';
   return `<section class="aboutCard">
@@ -1462,7 +1472,7 @@ function preferences() {
     <div class="aboutMeta">
       <div><small>${t('aboutVersion')}</small><br><b>Pulse v${ver}</b></div>
       <div><small>${t('aboutCommit')}</small><br><b class="mono">${com}</b></div>
-      <div><small>${t('aboutSensor')}</small><br><b>${esc(settings.sensor || t('connected'))}</b></div>
+      <div><small>${t('aboutSensor')}</small><br><b>${esc(localizeStatus(settings.sensor) || t('connected'))}</b></div>
       <div><small>${t('aboutLicense')}</small><br><b>MIT · Open Source</b></div>
       <div><small>${t('aboutRepo')}</small><br><b class="mono">danro-dev/pulso</b></div>
     </div>
@@ -1501,7 +1511,7 @@ function preferences() {
     <p>${t('rollingDesc')}</p>
     <div class="between space">
       <div>
-        <b>${esc(settings.updateStatus || t('upToDate'))}</b>
+        <b>${esc(localizeStatus(settings.updateStatus) || t('upToDate'))}</b>
         ${settings.updateLatestCommit ? `<br><small>${t('latestBuild', { v: esc(settings.updateLatestVersion || ver), c: esc(settings.updateLatestCommit), d: settings.updateChecked ? ' · ' + date(settings.updateChecked) : '' })}</small>` : ''}
         ${settings.updateError ? `<br><small class="warn">${esc(settings.updateError)}</small>` : ''}
       </div>
@@ -1511,9 +1521,9 @@ function preferences() {
       </div>
     </div>
   </section>
-  <div class="end space"><button type="submit" class="primary">${t('saveSettings')}</button></div></form>
+  <div class="end"><button type="submit" class="primary">${t('saveSettings')}</button></div></form>
   <section>${title(t('serviceStatus'), `<small>${t('since', { d: date(settings.started) })}</small>`)}
-    <div class="inline space">${pill(settings.sensor || t('offline'), 'direct')}${pill(settings.fileSensor || '—', 'ok')}${settings.pcap ? pill(settings.pcap, 'local') : ''}</div>
+    <div class="inline space">${pill(localizeStatus(settings.sensor) || t('offline'), 'direct')}${pill(localizeStatus(settings.fileSensor) || '—', 'ok')}${settings.pcap ? pill(settings.pcap, 'local') : ''}</div>
     ${settings.platform === 'android' ? `<div class="between space"><span>${t('appearance')}</span><button type="button" id="mobileThemeBtn">${icon(localStorage.getItem('theme') === 'dark' ? 'sun' : 'moon', 'sm')}${localStorage.getItem('theme') === 'dark' ? t('lightMode') : t('darkMode')}</button></div>` : ''}
     ${(data.issues || []).map(v => `<div class="rule"><small>${date(v.ts)}</small><p>${esc(v.note)}</p></div>`).join('') || `<p class="space">${t('noIssues')}</p>`}
   </section>
@@ -1609,9 +1619,9 @@ function renderPayload(payload, view, app) {
   $('#context').innerHTML = appObj
     ? `${go('apps', viewName('apps'), 0, 'chevronLeft')} · ${esc(appObj.name)}`
     : t('thisDevice');
-  $('#healthText').textContent = settings.sensor || t('connected');
+  $('#healthText').textContent = localizeStatus(settings.sensor) || t('connected');
   const dot = $('#health .dot');
-  const incomplete = !settings.sensor || settings.sensor === 'Iniciando';
+  const incomplete = !settings.sensor || settings.sensor === 'Iniciando' || settings.sensor === 'Starting...';
   dot.className = `dot ${incomplete ? 'warn' : ''}`;
   const samples = data.samples || [];
   const latest = samples.find(s => s.ts === data.now) || samples[samples.length - 1];
@@ -1624,7 +1634,7 @@ function renderPayload(payload, view, app) {
   $('#banner').innerHTML = (settings.platform === 'android' && settings.needsUsagePerm === '1')
     ? `<div class="note between"><span>${t('androidPermBanner')}</span><button type="button" class="primary" data-android-cmd="open_usage_settings">${t('grantPerm')}</button></div>`
     : settings.updateAvailable === '1'
-      ? `<div class="note between"><span>${t('updateBanner', { v: esc(settings.updateLatestVersion || data.version || '0.2.1'), c: esc(settings.updateLatestCommit || ''), n: settings.updateNotes ? ' · ' + esc(settings.updateNotes) : '' })}</span><button type="button" class="primary" data-apply-update="1">${icon('download')}${t('updateNowBtn')}</button></div>`
+      ? `<div class="note between"><span>${t('updateBanner', { v: esc(settings.updateLatestVersion || data.version || '0.3.0'), c: esc(settings.updateLatestCommit || ''), n: settings.updateNotes ? ' · ' + esc(settings.updateNotes) : '' })}</span><button type="button" class="primary" data-apply-update="1">${icon('download')}${t('updateNowBtn')}</button></div>`
       : (incomplete || data.issues?.[0]?.ts > data.now - 300
         ? `<div class="note between"><span>${esc(data.issues?.[0]?.note || t('startingMonitor'))}</span>${go('settings', t('details'))}</div>`
         : '');
@@ -1634,6 +1644,7 @@ function renderPayload(payload, view, app) {
   hydrateAppIcons(data.apps || []);
 }
 
+let inFlight = false;
 async function refresh() {
   const seq = ++revision;
   const { view, app } = state;
@@ -1648,11 +1659,17 @@ async function refresh() {
   }
   // Instant optimistic render from cache while fresh query runs
   const cacheKey = `${view}:${app}:${state.period}`;
+  const fallbackKey = `${view}:${app}:today`;
   if (viewCache[cacheKey]) {
     renderPayload(viewCache[cacheKey], view, app);
+  } else if (viewCache[fallbackKey]) {
+    renderPayload(viewCache[fallbackKey], view, app);
   } else if (view === 'settings' && Object.keys(lastSettings).length && data) {
     renderPayload(data, view, app);
+  } else if (data) {
+    main.innerHTML = `<section><h2>${esc(viewName(view))}</h2><p class="muted">${t('connecting')}</p></section>`;
   }
+  inFlight = true;
   try {
     const response = await call({ cmd: 'report', ...state });
     if (seq !== revision) return;
@@ -1666,6 +1683,7 @@ async function refresh() {
     $('#banner').innerHTML = '';
     main.innerHTML = `<section><h2>${t('monitorUnavailable')}</h2><p>${esc(err)}</p><p>${window.PulsoAndroid ? t('monitorHelpAndroid') : t('monitorHelp')}</p><button type="button" class="primary" data-retry="1">${t('reconnect')}</button></section>`;
   } finally {
+    inFlight = false;
     if (seq === revision) $('#reload').classList.remove('spin');
   }
 }
@@ -1916,7 +1934,7 @@ document.addEventListener('keydown', e => {
 window.__pulsoRefresh = refresh;
 refresh();
 setInterval(() => {
-  if (!document.hidden && !tipLock && !$('#question').open && ['home', 'apps', 'alerts'].includes(state.view) && !state.offset && !main.contains(document.activeElement) && !window.getSelection().toString()) {
+  if (!inFlight && !document.hidden && !tipLock && !$('#question').open && ['home', 'apps', 'alerts'].includes(state.view) && !state.offset && !main.contains(document.activeElement) && !window.getSelection().toString()) {
     refresh();
   }
 }, 3000);
