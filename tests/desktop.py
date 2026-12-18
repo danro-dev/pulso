@@ -103,9 +103,11 @@ with sync_playwright() as pw:
                 page.locator('svg.map [data-country="DE"]').click()
                 page.screenshot(path=str(root / 'target' / 'map.png'))
             if view == 'history':
+                assert page.locator('#period').is_hidden()
                 page.wait_for_selector('.barChart')
                 page.screenshot(path=str(root / 'target' / 'history.png'))
             if view == 'alerts':
+                assert page.locator('#period').is_hidden()
                 page.click('[data-action="restore"]')
                 page.click('#cancel')
                 page.screenshot(path=str(root / 'target' / 'alerts.png'))
@@ -113,6 +115,7 @@ with sync_playwright() as pw:
                 assert not page.locator('img').count()
                 page.click('[data-op="1"]')
             if view == 'settings':
+                assert page.locator('#period').is_hidden()
                 page.click('#refreshIntelBtn')
                 page.fill('[name="years"]', '3')
                 page.click('button[type="submit"]')

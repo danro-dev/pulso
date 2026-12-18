@@ -26,6 +26,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 body {
   margin: 0;
@@ -366,7 +367,7 @@ dialog p { margin: 12px 0 22px; }
   border: 1px solid transparent;
   color: var(--mut);
 }
-.chip:hover:not(:disabled) { background: var(--tint); color: var(--ink); }
+.chip:hover:not(:disabled):not([aria-pressed=true]) { background: var(--tint); color: var(--ink); }
 .chip[aria-pressed=true] {
   background: color-mix(in srgb, var(--blue) 16%, transparent);
   border-color: color-mix(in srgb, var(--blue) 42%, transparent);
