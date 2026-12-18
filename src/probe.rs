@@ -33,8 +33,10 @@ fn native_events() {
     let socket = UdpSocket::bind((local, 0)).unwrap();
     let addr = socket.local_addr().unwrap();
     let (events, rx) = bounded(131072);
+    let (files_tx, file_rx) = bounded(16384);
     os::start(Bus {
         events,
+        files: files_tx,
         drops: Default::default(),
     });
     thread::sleep(Duration::from_secs(2));
@@ -51,6 +53,12 @@ fn native_events() {
     let mut file_count = 0;
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(6) {
+        for (_, p, _, _) in file_rx.try_iter() {
+            file_count += 1;
+            if p == pid {
+                files += 1;
+            }
+        }
         if let Ok((_, event)) = rx.recv_timeout(Duration::from_millis(100)) {
             match event {
                 Event::Net(n) => {
