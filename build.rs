@@ -1,4 +1,24 @@
 fn main() {
+    println!("cargo:rerun-if-env-changed=GITHUB_SHA");
+    println!("cargo:rerun-if-changed=.git/HEAD");
+    let commit = std::env::var("GITHUB_SHA")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            std::process::Command::new("git")
+                .args(["rev-parse", "HEAD"])
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                .filter(|s| !s.is_empty())
+        })
+        .unwrap_or_else(|| "dev".to_string());
+    let short: String = commit.chars().take(7).collect();
+    println!("cargo:rustc-env=PULSO_COMMIT={commit}");
+    println!("cargo:rustc-env=PULSO_SHORT_COMMIT={short}");
+
     #[cfg(target_os = "linux")]
     {
         use std::{env, process::Command};

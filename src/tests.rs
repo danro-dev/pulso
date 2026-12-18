@@ -272,7 +272,7 @@ fn mcp_serve_io_handles_protocol_and_tools() {
     assert_eq!(lines[0]["id"], 1);
     assert_eq!(lines[0]["result"]["serverInfo"]["name"], "pulso");
     assert_eq!(lines[1]["id"], 2);
-    assert_eq!(lines[2]["result"]["tools"].as_array().unwrap().len(), 15);
+    assert_eq!(lines[2]["result"]["tools"].as_array().unwrap().len(), 16);
     assert_eq!(lines[3]["result"]["isError"], false);
     assert_eq!(lines[4]["result"]["isError"], false);
     assert_eq!(lines[5]["result"]["isError"], false);
@@ -367,4 +367,48 @@ fn analytics_detects_upload_ratio_and_cleartext() {
     assert!(findings.iter().any(|f| f["kind"] == "upload_ratio"));
     assert!(findings.iter().any(|f| f["kind"] == "cleartext"));
     assert!(a["app_scores"][0]["risk_score"].as_i64().unwrap() >= 45);
+}
+#[test]
+fn update_manifest_and_hash_verification() {
+    use sha2::{Digest, Sha256};
+    let payload = b"pulso-rolling-installer";
+    let hash = hex::encode(Sha256::digest(payload));
+    assert!(update::verify_sha256(payload, &hash).is_ok());
+    assert!(update::verify_sha256(b"tampered", &hash).is_err());
+
+    let valid_url = format!("{}latest/{}", update::ALLOWED_PREFIX, "Pulso-Linux-amd64.deb");
+    assert!(update::validate_asset(&valid_url, &hash).is_ok());
+    assert!(update::validate_asset("https://evil.example.com/pulso.deb", &hash).is_err());
+    assert!(update::validate_asset(&valid_url, "not-a-sha256").is_err());
+
+    assert!(update::is_newer("abcdef1234567", "1234567abcdef", "0.1.0", "0.1.0"));
+    assert!(!update::is_newer("abcdef1234567", "abcdef1", "0.1.0", "0.1.0"));
+    assert!(!update::is_newer("abcdef1234567", "dev", "0.1.0", "0.1.0"));
+
+    let raw = serde_json::json!({
+        "version": "0.1.0",
+        "commit": "deadbeef1234567890",
+        "short_commit": "deadbee",
+        "published_at": "2026-12-18T00:00:00Z",
+        "notes": "Rolling build",
+        "assets": {
+            "windows-x64": {
+                "name": "Pulso-Windows-x64.exe",
+                "url": format!("{}latest/Pulso-Windows-x64.exe", update::ALLOWED_PREFIX),
+                "sha256": hash,
+                "size": 1234
+            },
+            "linux-amd64": {
+                "name": "Pulso-Linux-amd64.deb",
+                "url": valid_url,
+                "sha256": hash,
+                "size": payload.len()
+            }
+        }
+    })
+    .to_string();
+
+    let parsed = update::parse_manifest(&raw, update::target_key()).unwrap();
+    assert_eq!(parsed.short_commit, "deadbee");
+    assert_eq!(parsed.asset.sha256, hash);
 }

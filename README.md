@@ -56,7 +56,7 @@
 
 ## Instalación rápida
 
-Descarga el instalador correspondiente desde los artefactos de [GitHub Actions](https://github.com/danro-dev/pulso/actions).
+Descarga el instalador correspondiente desde la [**Rolling Release (`latest`)**](https://github.com/danro-dev/pulso/releases/tag/latest) (actualizada automáticamente en cada cambio en `main` con verificación `SHA256SUMS.txt` y autoactualización integrada en la app).
 
 ### Windows (`Pulso-Windows-x64.exe`)
 
@@ -172,7 +172,7 @@ Pulso incluye un servidor **Model Context Protocol (MCP)** por `stdio` (`JSON-RP
 
 | Categoría | Herramientas |
 | --- | --- |
-| **Análisis** | `pulso_get_overview`, `pulso_list_apps`, `pulso_inspect_app`, `pulso_list_connections`, `pulso_list_destinations`, `pulso_list_files`, `pulso_list_alerts`, `pulso_get_history`, `pulso_analyze_traffic`, `pulso_get_settings` |
+| **Análisis** | `pulso_get_overview`, `pulso_list_apps`, `pulso_inspect_app`, `pulso_list_connections`, `pulso_list_destinations`, `pulso_list_files`, `pulso_list_alerts`, `pulso_get_history`, `pulso_analyze_traffic`, `pulso_get_settings`, `pulso_check_update` |
 | **Decisiones** | `pulso_block_app`, `pulso_restore_app`, `pulso_allow_alert_ip`, `pulso_set_capture_mode`, `pulso_update_risk_rules` |
 
 </details>

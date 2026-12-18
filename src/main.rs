@@ -36,6 +36,7 @@ mod probe;
 mod store;
 #[cfg(test)]
 mod tests;
+mod update;
 fn now() -> i64 {
     Utc::now().timestamp()
 }
@@ -112,6 +113,9 @@ fn handle(db: &Connection, req: &Value, bus: &Bus) -> Result<Value> {
     match cmd {
         "report" => {
             let mut data = store::report(db, req)?;
+            data["version"] = json!(pulso::VERSION);
+            data["commit"] = json!(pulso::SHORT_COMMIT);
+            data["full_commit"] = json!(pulso::COMMIT);
             data["disk"] = json!(["history.db", "history.db-wal", "history.db-shm"]
                 .iter()
                 .map(|s| fs::metadata(pulso::home().join(s))
@@ -131,7 +135,7 @@ fn handle(db: &Connection, req: &Value, bus: &Bus) -> Result<Value> {
             ensure!((1..=100).contains(&years), "Elige de 1 a 100 años");
             let tx = db.unchecked_transaction()?;
             put(&tx, "years", &years.to_string())?;
-            for k in ["notify", "online", "files", "protect"] {
+            for k in ["notify", "online", "files", "protect", "autoUpdate"] {
                 if let Some(v) = req[k].as_bool() {
                     put(&tx, k, if v { "1" } else { "0" })?;
                 }
@@ -160,6 +164,18 @@ fn handle(db: &Connection, req: &Value, bus: &Bus) -> Result<Value> {
                 "Activa las actualizaciones en Ajustes"
             );
             intel::update(bus.clone(), true);
+        }
+        "check_update" => {
+            ensure!(
+                get(db, "online", "1") == "1",
+                "Activa las actualizaciones en Ajustes"
+            );
+            let auto_apply = get(db, "autoUpdate", "1") == "1";
+            let attempted = get(db, "updateAttempted", "");
+            update::check(bus.clone(), auto_apply, attempted, true);
+        }
+        "apply_update" => {
+            return update::apply(db, bus);
         }
         "prune" => {
             store::prune(db)?;
@@ -296,6 +312,13 @@ fn agent() -> Result<()> {
                     intel::update(bus.clone(), false);
                 }
             }
+            if tick == 15 || (tick > 15 && tick % 21600 == 0) {
+                if get(&db, "online", "1") == "1" {
+                    let auto_apply = get(&db, "autoUpdate", "1") == "1";
+                    let attempted = get(&db, "updateAttempted", "");
+                    update::check(bus.clone(), auto_apply, attempted, false);
+                }
+            }
             tick += 1;
             let lost = bus.drops.swap(0, Ordering::Relaxed);
             if lost > 0 {
@@ -333,7 +356,7 @@ fn main() -> Result<()> {
             Ok(())
         }
         Some("--version") => {
-            println!("Pulso {}", env!("CARGO_PKG_VERSION"));
+            println!("Pulso {} ({})", pulso::VERSION, pulso::SHORT_COMMIT);
             Ok(())
         }
         _ => {

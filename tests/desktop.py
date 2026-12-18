@@ -75,6 +75,8 @@ analysis = dict(
     ],
 )
 fixture = dict(
+    version='0.1.0',
+    commit='43909d5',
     apps=apps,
     interfaces=[dict(name='wg0', route='VPN', rx=6900000000, tx=1560000000)],
     routes=[
@@ -86,6 +88,12 @@ fixture = dict(
         dict(key='fileSensor', value='fanotify · cobertura activa'),
         dict(key='riskCount', value='1234'),
         dict(key='started', value=str(now - 3600)),
+        dict(key='autoUpdate', value='1'),
+        dict(key='updateAvailable', value='1'),
+        dict(key='updateLatestVersion', value='0.1.0'),
+        dict(key='updateLatestCommit', value='abc1234'),
+        dict(key='updateStatus', value='Disponible: 0.1.0 (abc1234)'),
+        dict(key='updateChecked', value=str(now - 120)),
     ],
     issues=[],
     disk=410000000,
@@ -123,7 +131,7 @@ with sync_playwright() as pw:
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.add_init_script(
-            "window.calls=[];window.__TAURI__={core:{invoke:async(name,{request})=>{window.calls.push(request);window.last=request;return "
+            "window.calls=[];window.__TAURI__={core:{invoke:async(name,payload)=>{const req=(payload&&payload.request)||{cmd:name};window.calls.push(req);window.last=req;return "
             + json.dumps(fixture)
             + "}}}"
         )
@@ -193,6 +201,9 @@ with sync_playwright() as pw:
             if view == 'settings':
                 assert page.locator('#period').is_hidden()
                 page.wait_for_selector('#copyMcp')
+                page.wait_for_selector('#checkUpdateBtn')
+                page.wait_for_selector('#applyUpdateBtn')
+                page.click('#checkUpdateBtn')
                 page.click('#refreshIntelBtn')
                 page.fill('[name="years"]', '3')
                 page.click('button[type="submit"]')

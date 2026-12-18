@@ -1,5 +1,9 @@
 use anyhow::{ensure, Result};
 use serde_json::Value;
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const COMMIT: &str = env!("PULSO_COMMIT");
+pub const SHORT_COMMIT: &str = env!("PULSO_SHORT_COMMIT");
 use std::{
     io::{BufRead, BufReader, Write},
     net::TcpStream,

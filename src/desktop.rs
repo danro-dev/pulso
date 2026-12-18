@@ -10,6 +10,33 @@ async fn query(request: Value) -> Result<Value, String> {
         .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+async fn apply_update(app: tauri::AppHandle) -> Result<Value, String> {
+    let res = tauri::async_runtime::spawn_blocking(|| {
+        pulso::call(serde_json::json!({"cmd": "apply_update"})).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        if let Ok(exe) = std::env::current_exe() {
+            const DETACHED_PROCESS: u32 = 0x0000_0008;
+            const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+            let script = format!("timeout /t 8 /nobreak > nul && start \"\" \"{}\"", exe.display());
+            let _ = std::process::Command::new("cmd.exe")
+                .args(["/C", &script])
+                .creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
+                .spawn();
+        }
+        app.exit(0);
+    }
+    #[cfg(not(windows))]
+    let _ = app;
+    Ok(res)
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
@@ -58,7 +85,7 @@ fn main() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![query])
+        .invoke_handler(tauri::generate_handler![query, apply_update])
         .run(tauri::generate_context!())
         .expect("Pulso no pudo abrir la ventana");
 }

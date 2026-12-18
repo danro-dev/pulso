@@ -420,6 +420,25 @@ where
             }
             Ok(json!({ "ok": res["ok"], "custom_cidrs": cidrs, "protect": protect }))
         }
+        "pulso_check_update" => {
+            if args["check_now"].as_bool().unwrap_or(false) {
+                let _ = call(json!({"cmd": "check_update"}));
+            }
+            let r = call(json!({"cmd": "report", "view": "settings"}))?;
+            let cfg = settings_map(&r);
+            Ok(json!({
+                "current_version": pulso::VERSION,
+                "current_commit": pulso::SHORT_COMMIT,
+                "update_available": cfg.get("updateAvailable").map(String::as_str) == Some("1"),
+                "latest_version": cfg.get("updateLatestVersion"),
+                "latest_commit": cfg.get("updateLatestCommit"),
+                "status": cfg.get("updateStatus"),
+                "error": cfg.get("updateError"),
+                "auto_update": cfg.get("autoUpdate").map(String::as_str) != Some("0"),
+                "checked_at": cfg.get("updateChecked"),
+                "notes": cfg.get("updateNotes")
+            }))
+        }
         _ => Err(anyhow!("Herramienta desconocida: {name}")),
     }
 }
@@ -442,6 +461,7 @@ fn tool_exists(name: &str) -> bool {
             | "pulso_allow_alert_ip"
             | "pulso_set_capture_mode"
             | "pulso_update_risk_rules"
+            | "pulso_check_update"
     )
 }
 
@@ -625,6 +645,17 @@ fn tool_definitions() -> Value {
                     "remove_cidrs": { "type": "array", "items": { "type": "string" } },
                     "protect": { "type": "boolean" },
                     "refresh_intel": { "type": "boolean" }
+                }
+            },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true }
+        },
+        {
+            "name": "pulso_check_update",
+            "description": "Consulta la versión actual de Pulso, el estado de la última comprobación rolling en GitHub Releases y opcionalmente dispara una comprobación en segundo plano.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "check_now": { "type": "boolean", "description": "Si es true, solicita al agente comprobar el manifiesto rolling ahora." }
                 }
             },
             "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true }

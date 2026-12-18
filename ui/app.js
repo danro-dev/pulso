@@ -626,7 +626,23 @@ function preferences() {
         <button type="button" id="refreshIntelBtn">${icon('refresh')}Actualizar listas ahora</button>
       </div>
     </section>
-  </div><div class="end space"><button type="submit" class="primary">Guardar ajustes</button></div></form>
+  </div>
+  <section>${title('Actualizaciones (Rolling)', `<small>v${esc(data.version || '0.1.0')} (${esc(data.commit || 'dev')})</small>`)}
+    ${check('autoUpdate', 'Descargar e instalar actualizaciones automáticamente')}
+    <p>Consulta el canal rolling <code>latest</code> en GitHub Releases y verifica cada instalador con SHA-256 antes de instalarlo.</p>
+    <div class="between space">
+      <div>
+        <b>${esc(settings.updateStatus || 'Al día')}</b>
+        ${settings.updateLatestCommit ? `<br><small>Última compilación: v${esc(settings.updateLatestVersion || data.version || '0.1.0')} (${esc(settings.updateLatestCommit)})${settings.updateChecked ? ' · ' + date(settings.updateChecked) : ''}</small>` : ''}
+        ${settings.updateError ? `<br><small class="warn">${esc(settings.updateError)}</small>` : ''}
+      </div>
+      <div class="inline">
+        <button type="button" id="checkUpdateBtn">${icon('refresh')}Buscar actualizaciones</button>
+        ${settings.updateAvailable === '1' ? `<button type="button" class="primary" id="applyUpdateBtn">${icon('download')}Actualizar ahora</button>` : ''}
+      </div>
+    </div>
+  </section>
+  <div class="end space"><button type="submit" class="primary">Guardar ajustes</button></div></form>
   <section>${title('Estado del servicio', `<small>Desde ${date(settings.started)}</small>`)}
     <div class="inline space">${pill(settings.sensor || 'Sin sensor de red', 'direct')}${pill(settings.fileSensor || 'Sin sensor de archivos', 'ok')}${settings.pcap ? pill(settings.pcap, 'local') : ''}</div>
     ${data.issues.map(v => `<div class="rule"><small>${date(v.ts)}</small><p>${esc(v.note)}</p></div>`).join('') || '<p class="space">Sin incidencias recientes.</p>'}
@@ -711,9 +727,11 @@ async function refresh() {
     } else {
       $('#liveChip').hidden = true;
     }
-    $('#banner').innerHTML = incomplete || data.issues[0]?.ts > data.now - 300
-      ? `<div class="note between"><span>${esc(data.issues[0]?.note || 'Iniciando la monitorización…')}</span>${go('settings', 'Detalles')}</div>`
-      : '';
+    $('#banner').innerHTML = settings.updateAvailable === '1'
+      ? `<div class="note between"><span>Nueva actualización rolling disponible: v${esc(settings.updateLatestVersion || data.version || '0.1.0')} (${esc(settings.updateLatestCommit || '')})${settings.updateNotes ? ' · ' + esc(settings.updateNotes) : ''}</span><button type="button" class="primary" data-apply-update="1">${icon('download')}Actualizar ahora</button></div>`
+      : (incomplete || data.issues[0]?.ts > data.now - 300
+        ? `<div class="note between"><span>${esc(data.issues[0]?.note || 'Iniciando la monitorización…')}</span>${go('settings', 'Detalles')}</div>`
+        : '');
     const positions = Array.from(main.querySelectorAll('.scroll'), n => n.scrollTop);
     main.innerHTML = ({ home, apps, map: mapView, analysis: analysisView, history, alerts, files, settings: preferences })[view]();
     main.querySelectorAll('.scroll').forEach((node, i) => node.scrollTop = positions[i] || 0);
@@ -759,8 +777,24 @@ document.addEventListener('click', async e => {
     }
     return;
   }
-  if (e.target.id === 'refreshIntelBtn') {
+  if (e.target.closest('#refreshIntelBtn')) {
     await update({ cmd: 'refresh' }, 'Actualización iniciada en segundo plano');
+    return;
+  }
+  if (e.target.closest('#checkUpdateBtn')) {
+    await update({ cmd: 'check_update' }, 'Comprobando actualizaciones...');
+    return;
+  }
+  if (e.target.closest('#applyUpdateBtn, [data-apply-update]')) {
+    if (await confirmAction('Instalar actualización', 'Se descargará, verificará (SHA-256) e instalará la última versión rolling de Pulso. El servicio se reiniciará brevemente.')) {
+      try {
+        toast('Descargando e instalando actualización...');
+        await native.invoke('apply_update', {});
+        toast('Instalador iniciado; Pulso se reiniciará en unos segundos.');
+      } catch (err) {
+        toast(String(err));
+      }
+    }
     return;
   }
   if (e.target.id === 'csvApps') {
@@ -876,7 +910,7 @@ main.addEventListener('submit', async e => {
   const f = new FormData(e.target);
   if (Number(f.get('years')) < Number(settings.years || 2) && !await confirmAction('Reducir historial', 'En la próxima limpieza se eliminarán los registros y capturas que superen el nuevo período.')) return;
   const req = { cmd: 'settings', ...Object.fromEntries(f), years: Number(f.get('years')) };
-  for (const k of ['files', 'protect', 'notify', 'online']) req[k] = f.has(k);
+  for (const k of ['files', 'protect', 'notify', 'online', 'autoUpdate']) req[k] = f.has(k);
   await update(req);
 });
 

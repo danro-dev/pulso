@@ -1,5 +1,5 @@
 # Requires administrator. Never use user-writable paths for the elevated task.
-param([switch]$Uninstall)
+param([switch]$Uninstall, [switch]$StopOnly)
 $ErrorActionPreference = 'Stop'
 try {
 $task = 'PulsoAgent'
@@ -12,6 +12,9 @@ if (Get-ScheduledTask -TaskName $task -TaskPath '\' -ErrorAction SilentlyContinu
 }
 Get-Process -Name 'pulso','pulso-agent' -ErrorAction SilentlyContinue | Where-Object { $_.Path -in @("$dir\pulso.exe","$dir\pulso-agent.exe") } | Stop-Process -Force
 Start-Sleep -Milliseconds 500
+if ($StopOnly) {
+ return
+}
 if ($Uninstall) {
  Get-NetFirewallRule -DisplayName 'Pulso-*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match '^Pulso-[a-f0-9]{64}$' } | Remove-NetFirewallRule
  return
