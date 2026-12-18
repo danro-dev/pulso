@@ -36,7 +36,7 @@ pub fn open_readonly(path: &Path) -> Result<Connection> {
     let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let db = Connection::open_with_flags(path, flags)?;
     db.busy_timeout(Duration::from_secs(2))?;
-    db.execute_batch("PRAGMA query_only=ON; PRAGMA cache_size=-8000; PRAGMA temp_store=MEMORY;")?;
+    db.execute_batch("PRAGMA query_only=ON; PRAGMA cache_size=-16000; PRAGMA temp_store=MEMORY;")?;
     Ok(db)
 }
 pub fn get(db: &Connection, key: &str, default: &str) -> String {
@@ -77,26 +77,102 @@ pub fn register(db: &Connection, path: &str) -> Result<i64> {
     )?;
     Ok(db.query_row("SELECT id FROM apps WHERE path=?", [path], |r| r.get(0))?)
 }
-pub fn compact_bloated_files(db: &Connection) -> Result<bool> {
-    let span: i64 = db
-        .query_row(
+pub fn rebuild_if_bloated(path: &Path) -> Result<bool> {
+    if !path.exists() {
+        return Ok(false);
+    }
+    let file_size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    let span: i64 = {
+        let ro = open_readonly(path)?;
+        ro.query_row(
             "SELECT coalesce(max(rowid) - min(rowid), 0) FROM files",
             [],
             |r| r.get(0),
         )
-        .unwrap_or(0);
-    if span <= 250_000 {
+        .unwrap_or(0)
+    };
+    if span <= 250_000 && file_size <= 256 * 1024 * 1024 {
         return Ok(false);
     }
-    db.execute_batch(
-        "DROP TABLE IF EXISTS files;
-         DROP TABLE IF EXISTS paths;
-         CREATE TABLE paths(id INTEGER PRIMARY KEY,path TEXT NOT NULL UNIQUE);
-         CREATE TABLE files(ts INTEGER,app INTEGER,pid INTEGER,file INTEGER,op INTEGER);
-         CREATE INDEX filetime ON files(ts);
-         CREATE INDEX fileapp ON files(app,ts);
-         PRAGMA wal_checkpoint(TRUNCATE);",
-    )?;
+
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("history.db");
+    let clean = path.with_file_name(format!("{name}.clean"));
+    for suffix in ["", "-wal", "-shm"] {
+        let p = path.with_file_name(format!("{name}.clean{suffix}"));
+        let _ = fs::remove_file(p);
+    }
+
+    {
+        let clean_db = open(&clean)?;
+        clean_db.execute_batch("PRAGMA synchronous=OFF;")?;
+        clean_db.execute("ATTACH DATABASE ? AS old", [path.to_string_lossy().as_ref()])?;
+        let t = now();
+        let cutoff_flows = t - 2 * 86400;
+        let cutoff_adapters = t - 7 * 86400;
+        let tx = clean_db.unchecked_transaction()?;
+        let _ = tx.execute(
+            "INSERT OR IGNORE INTO main.settings SELECT key,value FROM old.settings",
+            [],
+        );
+        let _ = tx.execute(
+            "INSERT OR IGNORE INTO main.apps SELECT id,path,name,mode,blocked,reason,status FROM old.apps",
+            [],
+        );
+        let _ = tx.execute(
+            "INSERT OR IGNORE INTO main.daily SELECT day,app,route,rx,tx FROM old.daily",
+            [],
+        );
+        let _ = tx.execute(
+            "INSERT OR IGNORE INTO main.daily_country SELECT day,app,country,rx,tx FROM old.daily_country",
+            [],
+        );
+        let _ = tx.execute(
+            "INSERT INTO main.adapters SELECT ts,name,route,rx,tx FROM old.adapters WHERE ts>=?",
+            [cutoff_adapters],
+        );
+        let _ = tx.execute(
+            "INSERT INTO main.flows SELECT ts,app,pid,service,local,src,ip,port,proto,route,country,rx,tx FROM old.flows WHERE ts>=? ORDER BY ts DESC LIMIT 150000",
+            [cutoff_flows],
+        );
+        let _ = tx.execute(
+            "INSERT OR IGNORE INTO main.alerts SELECT id,ts,app,pid,service,ip,port,proto,route,source,bytes,action FROM old.alerts",
+            [],
+        );
+        let _ = tx.execute(
+            "INSERT OR IGNORE INTO main.exceptions SELECT app,ip,until FROM old.exceptions",
+            [],
+        );
+        let _ = tx.execute(
+            "INSERT INTO main.issues SELECT ts,note FROM old.issues ORDER BY rowid DESC LIMIT 50",
+            [],
+        );
+        let _ = tx.execute(
+            "INSERT INTO main.captures SELECT ts,app,ip,data FROM old.captures ORDER BY rowid DESC LIMIT 200",
+            [],
+        );
+        let has_dc: i64 = tx
+            .query_row("SELECT count(*) FROM main.daily_country", [], |r| r.get(0))
+            .unwrap_or(0);
+        if has_dc == 0 {
+            let _ = tx.execute(
+                "INSERT OR IGNORE INTO main.daily_country SELECT date(ts,'unixepoch','localtime'),app,country,sum(rx),sum(tx) FROM main.flows WHERE country!='' AND route IN ('Directo','VPN','Sin determinar') GROUP BY 1,2,3",
+                [],
+            );
+        }
+        tx.commit()?;
+        clean_db.execute_batch("DETACH DATABASE old; PRAGMA wal_checkpoint(TRUNCATE);")?;
+    }
+
+    for suffix in ["", "-wal", "-shm"] {
+        let _ = fs::remove_file(path.with_file_name(format!("{name}{suffix}")));
+        if !suffix.is_empty() {
+            let _ = fs::remove_file(path.with_file_name(format!("{name}.clean{suffix}")));
+        }
+    }
+    fs::rename(&clean, path)?;
     Ok(true)
 }
 pub fn checkpoint(db: &Connection) {

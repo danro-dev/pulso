@@ -501,5 +501,19 @@ fn daily_country_aggregation_and_file_compaction() {
     assert_eq!(countries.len(), 1);
     assert_eq!(countries[0]["country"], "DE");
     assert_eq!(countries[0]["rx"], 1200);
-    assert!(!store::compact_bloated_files(&db).unwrap());
+
+    let tmp_dir = std::env::temp_dir().join(format!("pulso-rebuild-{}", std::process::id()));
+    let _ = fs::create_dir_all(&tmp_dir);
+    let tmp_db = tmp_dir.join("test.db");
+    {
+        let conn = store::open(&tmp_db).unwrap();
+        put(&conn, "years", "5").unwrap();
+        let a = store::register(&conn, "/usr/bin/keep-me").unwrap();
+        conn.execute(
+            "INSERT INTO daily VALUES(?,?,?,?,?)",
+            params![today, a, "Directo", 500_i64, 100_i64],
+        ).unwrap();
+    }
+    assert!(!store::rebuild_if_bloated(&tmp_db).unwrap());
+    let _ = fs::remove_dir_all(&tmp_dir);
 }

@@ -1645,6 +1645,7 @@ function renderPayload(payload, view, app) {
 }
 
 let inFlight = false;
+let monitorOffline = false;
 async function refresh() {
   const seq = ++revision;
   const { view, app } = state;
@@ -1674,9 +1675,11 @@ async function refresh() {
     const response = await call({ cmd: 'report', ...state });
     if (seq !== revision) return;
     viewCache[cacheKey] = response;
+    monitorOffline = false;
     renderPayload(response, view, app);
   } catch (err) {
     if (seq !== revision) return;
+    monitorOffline = true;
     $('#healthText').textContent = t('offline');
     $('#health .dot').className = 'dot off';
     $('#liveChip').hidden = true;
@@ -1934,7 +1937,7 @@ document.addEventListener('keydown', e => {
 window.__pulsoRefresh = refresh;
 refresh();
 setInterval(() => {
-  if (!inFlight && !document.hidden && !tipLock && !$('#question').open && ['home', 'apps', 'alerts'].includes(state.view) && !state.offset && !main.contains(document.activeElement) && !window.getSelection().toString()) {
+  if (!inFlight && !document.hidden && (monitorOffline || (!tipLock && !$('#question').open && ['home', 'apps', 'alerts'].includes(state.view) && !state.offset && !main.contains(document.activeElement) && !window.getSelection().toString()))) {
     refresh();
   }
 }, 3000);

@@ -280,9 +280,10 @@ fn agent() -> Result<()> {
     let lock = fs::File::create(root.join("agent.lock"))?;
     lock.try_lock()
         .map_err(|_| anyhow!("Service is already running"))?;
+    let _ = fs::remove_file(pulso::endpoint());
     let path = root.join("history.db");
+    let _ = store::rebuild_if_bloated(&path);
     let db = store::open(&path)?;
-    let _ = store::compact_bloated_files(&db);
     let commands = Arc::new(Mutex::new(store::open(&path)?));
     let readers = Arc::new([
         Mutex::new(store::open_readonly(&path)?),

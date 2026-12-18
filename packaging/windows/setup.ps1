@@ -41,6 +41,11 @@ for ($i = 0; $i -lt 10; $i++) {
  Start-Sleep -Seconds 1
 }
 if ((Get-ScheduledTask -TaskName $task -TaskPath '\').State -ne 'Running') { throw 'Pulso could not start. Check Task Scheduler.' }
+for ($i = 0; $i -lt 15; $i++) {
+ & "$dir\pulso-agent.exe" --status *> $null
+ if ($LASTEXITCODE -eq 0) { break }
+ Start-Sleep -Seconds 1
+}
 } catch {
  $_ | Format-List -Force | Out-String | Set-Content -Path "$env:TEMP\pulso-setup.log" -Encoding UTF8
  throw
