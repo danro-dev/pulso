@@ -20,6 +20,7 @@ use store::{get, put, rows};
 use sysinfo::{Networks, Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 mod engine;
 mod intel;
+mod mcp;
 #[cfg(windows)]
 mod npcap;
 #[cfg(windows)]
@@ -201,9 +202,19 @@ fn handle(db: &Connection, req: &Value, bus: &Bus) -> Result<Value> {
                     params![id, ip, now() + 900],
                 )?;
             }
+            let reason = if block {
+                req["reason"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(|s| s.chars().take(160).collect::<String>())
+                    .unwrap_or_else(|| "Manual".to_string())
+            } else {
+                String::new()
+            };
             tx.execute(
                 "UPDATE apps SET blocked=?,status=?,reason=? WHERE id=?",
-                params![block, status, if block { "Manual" } else { "" }, id],
+                params![block, status, reason, id],
             )?;
             tx.commit()?;
         }
@@ -309,6 +320,7 @@ fn agent() -> Result<()> {
 fn main() -> Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("--agent") => agent(),
+        Some("--mcp") => mcp::run(),
         Some("--status") => {
             let v = pulso::call(json!({"cmd":"report","view":"status"}))?;
             println!(
@@ -323,7 +335,7 @@ fn main() -> Result<()> {
             Ok(())
         }
         _ => {
-            println!("Pulso · --agent | --status | --version");
+            println!("Pulso · --agent | --status | --mcp | --version");
             Ok(())
         }
     }

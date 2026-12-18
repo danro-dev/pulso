@@ -402,8 +402,15 @@ function files() {
     ${table(['Fecha', 'Aplicación', 'Acción', 'Ruta'], list.map(f => `<tr><td>${date(f.ts)}</td><td>${go('apps', f.name, f.app)}<br><small>PID ${f.pid}</small></td><td>${pill(opNames[f.op] || 'Otro', opClasses[f.op] || 'local')}</td><td class="mono">${esc(f.path)}</td></tr>`))}${pages(list)}</section>`;
 }
 
+function mcpSnippet() {
+  const isWin = /Windows/i.test(navigator.userAgent) || String(settings.sensor || '').includes('ETW');
+  const cmd = isWin ? 'C:\\\\Program Files\\\\Pulso\\\\pulso-agent.exe' : '/usr/lib/pulso/pulso-agent';
+  return JSON.stringify({ mcpServers: { pulso: { command: cmd, args: ['--mcp'] } } }, null, 2);
+}
+
 function preferences() {
   const check = (id, text) => `<label class="switch"><span>${text}</span><input type="checkbox" name="${id}" ${settings[id] !== '0' ? 'checked' : ''}></label>`;
+  const mcpJson = mcpSnippet();
   return `<form id="prefs"><div class="grid">
     <section><h2>Registro local</h2>
       <label><span>Años de historial</span><input name="years" type="number" min="1" max="100" required value="${Number(settings.years || 2)}"></label>
@@ -430,6 +437,10 @@ function preferences() {
   <section>${title('Estado del servicio', `<small>Desde ${date(settings.started)}</small>`)}
     <div class="inline space">${pill(settings.sensor || 'Sin sensor de red', 'direct')}${pill(settings.fileSensor || 'Sin sensor de archivos', 'ok')}${settings.pcap ? pill(settings.pcap, 'local') : ''}</div>
     ${data.issues.map(v => `<div class="rule"><small>${date(v.ts)}</small><p>${esc(v.note)}</p></div>`).join('') || '<p class="space">Sin incidencias recientes.</p>'}
+  </section>
+  <section>${title('Servidor MCP (Asistentes de IA)', `<button type="button" id="copyMcp" data-copy="${esc(mcpJson)}">${icon('copy', 'sm')}Copiar configuración MCP</button>`)}
+    <p>Conecta asistentes compatibles con Model Context Protocol (Antigravity, Claude Desktop, Cursor) por <code>stdio</code> local para analizar métricas y ejecutar bloqueos o capturas.</p>
+    <pre class="hexDump space">${esc(mcpJson)}</pre>
   </section>`;
 }
 
@@ -562,9 +573,9 @@ document.addEventListener('click', async e => {
       (data.files || []).map(f => [date(f.ts), f.name, f.pid, opNames[f.op] || f.op, f.path]));
     return;
   }
-  if (e.target.id === 'copyPath') {
-    try { await navigator.clipboard.writeText(e.target.dataset.copy || ''); toast('Ruta copiada'); }
-    catch { toast('No se pudo copiar la ruta'); }
+  if (e.target.id === 'copyPath' || e.target.id === 'copyMcp') {
+    try { await navigator.clipboard.writeText(e.target.dataset.copy || ''); toast(e.target.id === 'copyMcp' ? 'Configuración MCP copiada' : 'Ruta copiada'); }
+    catch { toast('No se pudo copiar'); }
     return;
   }
 

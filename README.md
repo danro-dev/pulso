@@ -139,10 +139,49 @@ flowchart LR
 </details>
 
 <details>
+<summary><b>Servidor MCP para asistentes de IA (<code>pulso-agent --mcp</code>)</b></summary>
+
+<br>
+
+Pulso incluye un servidor **Model Context Protocol (MCP)** por `stdio` (`JSON-RPC 2.0`) para que tus asistentes de IA (Antigravity, Claude Desktop, Cursor, etc.) consulten métricas en vivo y tomen decisiones sobre aplicaciones o reglas de riesgo.
+
+**Windows:**
+```json
+{
+  "mcpServers": {
+    "pulso": {
+      "command": "C:\\Program Files\\Pulso\\pulso-agent.exe",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+**Linux:**
+```json
+{
+  "mcpServers": {
+    "pulso": {
+      "command": "/usr/lib/pulso/pulso-agent",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+| Categoría | Herramientas |
+| --- | --- |
+| **Análisis** | `pulso_get_overview`, `pulso_list_apps`, `pulso_inspect_app`, `pulso_list_connections`, `pulso_list_destinations`, `pulso_list_files`, `pulso_list_alerts`, `pulso_get_history`, `pulso_get_settings` |
+| **Decisiones** | `pulso_block_app`, `pulso_restore_app`, `pulso_allow_alert_ip`, `pulso_set_capture_mode`, `pulso_update_risk_rules` |
+
+</details>
+
+<details>
 <summary><b>CLI y atajos de teclado</b></summary>
 
 ```bash
 pulso-agent --status    # Resumen rápido de aplicaciones e incidentes recientes
+pulso-agent --mcp       # Inicia el servidor MCP por stdio para asistentes de IA
 pulso-agent --version   # Versión instalada
 pulso-agent --agent     # Inicia el agente (requiere administrador / root)
 pulso                   # Abre la interfaz de escritorio

@@ -207,3 +207,78 @@ fn handle_validates_settings_refresh_and_prune() {
     let issues = rows(&db, "SELECT * FROM issues", []).unwrap();
     assert!(issues.is_empty());
 }
+#[test]
+fn is_tunnel_exe_identifies_vpn_daemons_without_false_positives() {
+    assert!(engine::is_tunnel_exe("surfshark.wireguardservice.exe", &[]));
+    assert!(engine::is_tunnel_exe("wireguard.exe", &[]));
+    assert!(engine::is_tunnel_exe("openvpn.exe", &[]));
+    assert!(engine::is_tunnel_exe("nordlynx.exe", &[]));
+    assert!(engine::is_tunnel_exe("tailscaled", &[]));
+    assert!(engine::is_tunnel_exe("custom-vpn.exe", &["custom-vpn.exe".into()]));
+    assert!(!engine::is_tunnel_exe("chrome.exe", &[]));
+    assert!(!engine::is_tunnel_exe("gh.exe", &[]));
+    assert!(!engine::is_tunnel_exe("language_server.exe", &[]));
+}
+#[test]
+fn mcp_serve_io_handles_protocol_and_tools() {
+    use std::cell::RefCell;
+    let calls: RefCell<Vec<Value>> = RefCell::new(vec![]);
+    let input = concat!(
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}"#, "\n",
+        r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#, "\n",
+        r#"{"jsonrpc":"2.0","id":2,"method":"ping"}"#, "\n",
+        r#"{"jsonrpc":"2.0","id":3,"method":"tools/list"}"#, "\n",
+        r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"pulso_get_overview","arguments":{"period":"week"}}}"#, "\n",
+        r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"pulso_inspect_app","arguments":{"name":"Nube"}}}"#, "\n",
+        r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"pulso_block_app","arguments":{"app_id":3,"reason":"Tráfico anómalo"}}}"#, "\n",
+        r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"pulso_update_risk_rules","arguments":{"add_cidrs":["203.0.113.0/24"],"remove_cidrs":["198.51.100.1"],"protect":true}}}"#, "\n",
+        r#"{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"unknown_tool","arguments":{}}}"#, "\n"
+    );
+    let mut out = Vec::new();
+    mcp::serve_io(input.as_bytes(), &mut out, |req| {
+        calls.borrow_mut().push(req.clone());
+        match req["cmd"].as_str().unwrap_or("") {
+            "report" => Ok(json!({
+                "now": 1000,
+                "disk": 2048,
+                "apps": [{"id": 3, "name": "Nube", "path": "/usr/bin/nube", "rx": 100, "tx": 200, "blocked": 0, "mode": 0}],
+                "routes": [{"route": "VPN", "rx": 100, "tx": 200}],
+                "countries": [{"country": "DE", "rx": 100, "tx": 200}],
+                "interfaces": [],
+                "alerts": [],
+                "issues": [],
+                "samples": [],
+                "flows": [],
+                "files": [],
+                "packets": [],
+                "settings": [
+                    {"key": "years", "value": "5"},
+                    {"key": "protect", "value": "1"},
+                    {"key": "custom", "value": "198.51.100.1/32"},
+                    {"key": "sensor", "value": "Test"}
+                ]
+            })),
+            "block" | "settings" => Ok(json!({"ok": true})),
+            other => Err(anyhow!("unexpected cmd: {other}")),
+        }
+    })
+    .unwrap();
+    let lines: Vec<Value> = String::from_utf8(out)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 8);
+    assert_eq!(lines[0]["id"], 1);
+    assert_eq!(lines[0]["result"]["serverInfo"]["name"], "pulso");
+    assert_eq!(lines[1]["id"], 2);
+    assert_eq!(lines[2]["result"]["tools"].as_array().unwrap().len(), 14);
+    assert_eq!(lines[3]["result"]["isError"], false);
+    assert_eq!(lines[4]["result"]["isError"], false);
+    assert_eq!(lines[5]["result"]["isError"], false);
+    assert_eq!(lines[6]["result"]["isError"], false);
+    assert_eq!(lines[7]["error"]["code"], -32602);
+    let recorded = calls.borrow();
+    assert!(recorded.iter().any(|c| c["cmd"] == "block" && c["reason"] == "Tráfico anómalo"));
+    assert!(recorded.iter().any(|c| c["cmd"] == "settings" && c["years"] == 5 && c["custom"] == "203.0.113.0/24"));
+}

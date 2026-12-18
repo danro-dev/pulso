@@ -133,6 +133,7 @@ with sync_playwright() as pw:
                 page.click('[data-op="1"]')
             if view == 'settings':
                 assert page.locator('#period').is_hidden()
+                page.wait_for_selector('#copyMcp')
                 page.click('#refreshIntelBtn')
                 page.fill('[name="years"]', '3')
                 page.click('button[type="submit"]')

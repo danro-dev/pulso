@@ -33,7 +33,7 @@ fn network(rec: &EventRecord, loc: &SchemaLocator, tx: &Bus, proto: u8) {
         0
     };
     let port = |key| p.try_parse::<u16>(key).unwrap_or(0).to_be();
-    let (local, ip, src, dst) = if send {
+    let (local, ip, src, dst) = if proto == 6 || send {
         (s, d, port("sport"), port("dport"))
     } else {
         (d, s, port("dport"), port("sport"))

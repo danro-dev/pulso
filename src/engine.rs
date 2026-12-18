@@ -75,6 +75,21 @@ fn words(list: &str) -> Vec<String> {
         .filter(|x| !x.is_empty())
         .collect()
 }
+pub fn is_tunnel_exe(exe: &str, custom: &[String]) -> bool {
+    let x = exe.to_ascii_lowercase();
+    custom.iter().any(|c| x == *c)
+        || [
+            "openvpn",
+            "wireguard",
+            "nordlynx",
+            "tailscaled",
+            "mullvad-daemon",
+            "wg-quick",
+            "protonvpnservice",
+        ]
+        .iter()
+        .any(|k| x.contains(k))
+}
 fn is_vpn(name: &str, extra: &[String]) -> bool {
     let x = name.to_lowercase();
     [
@@ -259,17 +274,7 @@ impl Engine {
     }
     fn route(&self, path: &str, n: &Net) -> String {
         let exe = path.rsplit(['\\', '/']).next().unwrap_or("").to_lowercase();
-        if self.tunnels.contains(&exe)
-            || matches!(
-                exe.as_str(),
-                "openvpn"
-                    | "openvpn.exe"
-                    | "wireguard-go"
-                    | "wireguard.exe"
-                    | "openvpnserv.exe"
-                    | "windscribeopenvpn.exe"
-            )
-        {
+        if is_tunnel_exe(&exe, &self.tunnels) {
             return "Túnel".into();
         }
         if local(n.ip) {
