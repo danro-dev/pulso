@@ -78,6 +78,16 @@ sudo adduser "$USER" pulso
 *(Cierra e inicia sesión de nuevo si tu usuario no se añadió automáticamente mediante `SUDO_USER`.)*  
 El servicio `pulso.service` guarda sus datos en `/var/lib/pulso` y expone el canal local en `/run/pulso/access` (`0640`). Para desinstalar: `sudo apt remove pulso`.
 
+> **Bandeja del sistema (segundo plano):** tanto en Windows como en Linux, Pulso muestra su icono en la bandeja del sistema (`Abrir Pulso`, estado del monitor, `Buscar actualizaciones` y `Salir`). Al cerrar la ventana principal permanece activo en segundo plano.
+
+### Android (`Pulso-Android.apk`)
+
+> **Requisitos:** Android 8.0+ (API 26), permiso de **Acceso de uso** (`NetworkStatsManager`) para medir el consumo real por aplicación y confirmación de **VPN local** (`VpnService`) si deseas aislar aplicaciones sin root.
+
+1. Descarga `Pulso-Android.apk` desde la [**Rolling Release (`latest`)**](https://github.com/danro-dev/pulso/releases/tag/latest) e instálalo en tu teléfono.
+2. Al abrir Pulso, concede el permiso de **Acceso de uso** desde el aviso superior para visualizar el tráfico Wi-Fi y móvil por aplicación con sus iconos reales.
+3. En *Aplicaciones* o *Cuarentena* puedes bloquear cualquier app mediante el cortafuegos VPN local (`PulsoVpnService`) sin necesidad de root.
+
 ---
 
 > [!IMPORTANT]

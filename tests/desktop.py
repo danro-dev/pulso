@@ -239,6 +239,11 @@ with sync_playwright() as pw:
         page.wait_for_timeout(240)
         page.set_viewport_size(dict(width=780, height=620))
         page.screenshot(path=str(root / 'target' / 'narrow.png'))
+        page.set_viewport_size(dict(width=390, height=844))
+        page.wait_for_timeout(150)
+        nav_box = page.locator('#nav [data-view="apps"]').bounding_box()
+        assert nav_box and nav_box['y'] > 700
+        page.screenshot(path=str(root / 'target' / 'mobile.png'))
         assert not errors, errors
         assert page.evaluate('document.body.scrollWidth<=innerWidth'), 'Horizontal overflow detected'
         print('UI OK')

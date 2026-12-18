@@ -18,7 +18,7 @@ path = "src/main.rs"
 
 [features]
 default = ["desktop"]
-desktop = ["dep:tauri","dep:tauri-build","dep:tauri-plugin-notification","tauri/custom-protocol"]
+desktop = ["dep:tauri","dep:tauri-build","dep:tauri-plugin-notification","tauri/custom-protocol","tauri/tray-icon"]
 
 [dependencies]
 serde = {version="1",features=["derive"]}

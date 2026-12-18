@@ -773,7 +773,7 @@ function alerts() {
     <div class="kpi"><div class="kpiHead"><small>Aplicaciones aisladas</small><span class="kpiIcon ${blockedApps.length ? 'warn' : ''}">${icon('shieldBan')}</span></div><div class="kpiValue ${blockedApps.length ? 'warn' : ''}">${blockedApps.length}</div><small>Aislamiento por ejecutable</small></div>
     <div class="kpi"><div class="kpiHead"><small>Incidentes recientes</small><span class="kpiIcon">${icon('activity')}</span></div><div class="kpiValue">${data.alerts.length}</div><small>Últimos 100 eventos</small></div>
   </div>
-  <section>${title('Aplicaciones aisladas')}${appTable('isolatedApps', blockedApps)}</section>
+  <section>${title('Aplicaciones aisladas', settings.platform === 'android' ? `<button type="button" class="${settings.vpnActive === '1' ? '' : 'primary'}" data-android-cmd="toggle_vpn">${icon('shieldCheck', 'sm')}${settings.vpnActive === '1' ? 'Desactivar VPN local' : 'Activar cortafuegos VPN local'}</button>` : '')}${appTable('isolatedApps', blockedApps)}</section>
   <section>${title('Alertas recientes', '<small>Últimos 100 incidentes</small>')}${data.alerts.map(r => {
     const rem = r.until > data.now ? Math.ceil((r.until - data.now) / 60) : 0;
     return `<div class="rule">
@@ -872,9 +872,12 @@ function preferences() {
   <div class="end space"><button type="submit" class="primary">Guardar ajustes</button></div></form>
   <section>${title('Estado del servicio', `<small>Desde ${date(settings.started)}</small>`)}
     <div class="inline space">${pill(settings.sensor || 'Sin sensor de red', 'direct')}${pill(settings.fileSensor || 'Sin sensor de archivos', 'ok')}${settings.pcap ? pill(settings.pcap, 'local') : ''}</div>
+    ${settings.platform === 'android' ? `<div class="between space"><span>Apariencia</span><button type="button" id="mobileThemeBtn">${icon(localStorage.getItem('theme') === 'dark' ? 'sun' : 'moon', 'sm')}${localStorage.getItem('theme') === 'dark' ? 'Tema claro' : 'Tema oscuro'}</button></div>` : ''}
     ${data.issues.map(v => `<div class="rule"><small>${date(v.ts)}</small><p>${esc(v.note)}</p></div>`).join('') || '<p class="space">Sin incidencias recientes.</p>'}
   </section>
-  <section>${title('Servidor MCP y Prompts para Agentes de IA', `<button type="button" id="copyMcp" data-copy="${esc(mcpJson)}">${icon('copy', 'sm')}Copiar JSON MCP</button>`)}
+  ${settings.platform === 'android'
+    ? `<section><h2>Monitor móvil Android</h2><p>Pulso mide el tráfico real por aplicación con <code>NetworkStatsManager</code> y aísla aplicaciones localmente mediante <code>VpnService</code> sin requerir root.</p></section>`
+    : `<section>${title('Servidor MCP y Prompts para Agentes de IA', `<button type="button" id="copyMcp" data-copy="${esc(mcpJson)}">${icon('copy', 'sm')}Copiar JSON MCP</button>`)}
     <p>Conecta tus asistentes por <code>stdio</code> local para analizar métricas, inspeccionar tráfico DPI y aislar aplicaciones de riesgo. Copia un prompt listo para cada asistente:</p>
     <div class="mcpGrid">
       <div class="mcpCard">
@@ -894,7 +897,7 @@ function preferences() {
       </div>
     </div>
     <details class="mcpCode"><summary>Ver configuración JSON (<code>stdio</code>)</summary><pre class="hexDump space">${esc(mcpJson)}</pre></details>
-  </section>`;
+  </section>`}`;
 }
 
 function toast(msg) {
@@ -971,11 +974,13 @@ async function refresh() {
     } else {
       $('#liveChip').hidden = true;
     }
-    $('#banner').innerHTML = settings.updateAvailable === '1'
-      ? `<div class="note between"><span>Nueva actualización rolling disponible: v${esc(settings.updateLatestVersion || data.version || '0.1.0')} (${esc(settings.updateLatestCommit || '')})${settings.updateNotes ? ' · ' + esc(settings.updateNotes) : ''}</span><button type="button" class="primary" data-apply-update="1">${icon('download')}Actualizar ahora</button></div>`
-      : (incomplete || data.issues[0]?.ts > data.now - 300
-        ? `<div class="note between"><span>${esc(data.issues[0]?.note || 'Iniciando la monitorización…')}</span>${go('settings', 'Detalles')}</div>`
-        : '');
+    $('#banner').innerHTML = (settings.platform === 'android' && settings.needsUsagePerm === '1')
+      ? `<div class="note between"><span>Concede acceso de uso en Android para medir el tráfico real por aplicación</span><button type="button" class="primary" data-android-cmd="open_usage_settings">Conceder permiso</button></div>`
+      : settings.updateAvailable === '1'
+        ? `<div class="note between"><span>Nueva actualización rolling disponible: v${esc(settings.updateLatestVersion || data.version || '0.1.0')} (${esc(settings.updateLatestCommit || '')})${settings.updateNotes ? ' · ' + esc(settings.updateNotes) : ''}</span><button type="button" class="primary" data-apply-update="1">${icon('download')}Actualizar ahora</button></div>`
+        : (incomplete || data.issues[0]?.ts > data.now - 300
+          ? `<div class="note between"><span>${esc(data.issues[0]?.note || 'Iniciando la monitorización…')}</span>${go('settings', 'Detalles')}</div>`
+          : '');
     const positions = Array.from(main.querySelectorAll('.scroll'), n => n.scrollTop);
     main.innerHTML = ({ home, apps, map: mapView, analysis: analysisView, history, alerts, files, settings: preferences })[view]();
     main.querySelectorAll('.scroll').forEach((node, i) => node.scrollTop = positions[i] || 0);
@@ -1024,6 +1029,18 @@ document.addEventListener('click', async e => {
   }
   if (e.target.closest('#refreshIntelBtn')) {
     await update({ cmd: 'refresh' }, 'Actualización iniciada en segundo plano');
+    return;
+  }
+  const androidBtn = e.target.closest('[data-android-cmd]');
+  if (androidBtn) {
+    await update({ cmd: androidBtn.dataset.androidCmd }, 'Acción solicitada');
+    return;
+  }
+  if (e.target.closest('#mobileThemeBtn')) {
+    const next = localStorage.getItem('theme') === 'dark' ? 'light' : 'dark';
+    theme(next);
+    const b = $('#mobileThemeBtn');
+    if (b) b.innerHTML = `${icon(next === 'dark' ? 'sun' : 'moon', 'sm')}${next === 'dark' ? 'Tema claro' : 'Tema oscuro'}`;
     return;
   }
   if (e.target.closest('#checkUpdateBtn')) {

@@ -54,7 +54,7 @@ Section "Uninstall"
  StrCpy $1 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
  Goto +2
  StrCpy $1 "powershell.exe"
- nsExec::ExecToLog '"$1" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\setup.ps1" -StopOnly'
+ nsExec::ExecToLog '"$1" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\setup.ps1" -Uninstall'
  Pop $0
  StrCmp $0 0 cleanup
  Abort

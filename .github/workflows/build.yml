@@ -81,8 +81,29 @@ jobs:
           name: Pulso-${{ runner.os }}
           path: dist/*
           if-no-files-found: error
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+      - name: Build Android APK
+        run: |
+          gradle -p mobile/android :app:assembleRelease -PPULSO_COMMIT=${GITHUB_SHA}
+          mkdir -p dist
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk dist/Pulso-Android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pulso-Android
+          path: dist/Pulso-Android.apk
+          if-no-files-found: error
   release:
-    needs: desktop
+    needs: [desktop, android]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     permissions:
@@ -102,7 +123,8 @@ jobs:
           mkdir -p release
           cp artifacts/Pulso-Windows-x64.exe release/
           cp artifacts/Pulso-Linux-amd64.deb release/
-          (cd release && sha256sum Pulso-Windows-x64.exe Pulso-Linux-amd64.deb > SHA256SUMS.txt)
+          cp artifacts/Pulso-Android.apk release/
+          (cd release && sha256sum Pulso-Windows-x64.exe Pulso-Linux-amd64.deb Pulso-Android.apk > SHA256SUMS.txt)
           VERSION=$(sed -n 's/^version="\([^"]*\)"/\1/p' Cargo.toml | head -n1)
           COMMIT="${GITHUB_SHA}"
           SHORT_COMMIT="${COMMIT:0:7}"
@@ -110,8 +132,10 @@ jobs:
           NOTES=$(git log -1 --pretty=%s)
           WIN_SHA=$(sha256sum release/Pulso-Windows-x64.exe | awk '{print $1}')
           LIN_SHA=$(sha256sum release/Pulso-Linux-amd64.deb | awk '{print $1}')
+          AND_SHA=$(sha256sum release/Pulso-Android.apk | awk '{print $1}')
           WIN_SIZE=$(stat -c%s release/Pulso-Windows-x64.exe)
           LIN_SIZE=$(stat -c%s release/Pulso-Linux-amd64.deb)
+          AND_SIZE=$(stat -c%s release/Pulso-Android.apk)
           jq -n \
             --arg version "$VERSION" \
             --arg commit "$COMMIT" \
@@ -120,8 +144,10 @@ jobs:
             --arg notes "$NOTES" \
             --arg win_sha "$WIN_SHA" \
             --arg lin_sha "$LIN_SHA" \
+            --arg and_sha "$AND_SHA" \
             --argjson win_size "$WIN_SIZE" \
             --argjson lin_size "$LIN_SIZE" \
+            --argjson and_size "$AND_SIZE" \
             --arg repo "$GITHUB_REPOSITORY" \
             '{
               version: $version,
@@ -141,6 +167,12 @@ jobs:
                   url: ("https://github.com/" + $repo + "/releases/download/latest/Pulso-Linux-amd64.deb"),
                   sha256: $lin_sha,
                   size: $lin_size
+                },
+                "android-apk": {
+                  name: "Pulso-Android.apk",
+                  url: ("https://github.com/" + $repo + "/releases/download/latest/Pulso-Android.apk"),
+                  sha256: $and_sha,
+                  size: $and_size
                 }
               }
             }' > release/latest.json
@@ -160,7 +192,7 @@ jobs:
           BODY=$(printf "Rolling release automático desde \`main\` (\`%s\` · v%s).\n\n### Verificación SHA-256\n\`\`\`\n%s\n\`\`\`" "$SHORT_COMMIT" "$VERSION" "$(cat release/SHA256SUMS.txt)")
           if gh release view latest >/dev/null 2>&1; then
             gh release edit latest --title "Pulso Rolling (latest · $SHORT_COMMIT)" --notes "$BODY" --target main
-            gh release upload latest release/Pulso-Windows-x64.exe release/Pulso-Linux-amd64.deb release/latest.json release/SHA256SUMS.txt --clobber
+            gh release upload latest release/Pulso-Windows-x64.exe release/Pulso-Linux-amd64.deb release/Pulso-Android.apk release/latest.json release/SHA256SUMS.txt --clobber
           else
-            gh release create latest release/Pulso-Windows-x64.exe release/Pulso-Linux-amd64.deb release/latest.json release/SHA256SUMS.txt --title "Pulso Rolling (latest · $SHORT_COMMIT)" --notes "$BODY" --target main --latest
+            gh release create latest release/Pulso-Windows-x64.exe release/Pulso-Linux-amd64.deb release/Pulso-Android.apk release/latest.json release/SHA256SUMS.txt --title "Pulso Rolling (latest · $SHORT_COMMIT)" --notes "$BODY" --target main --latest
           fi

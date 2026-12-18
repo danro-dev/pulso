@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.Pulso" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:statusBarColor">#0D2D6B</item>
+        <item name="android:navigationBarColor">#08121E</item>
+    </style>
+</resources>

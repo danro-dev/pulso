@@ -736,6 +736,48 @@ input[type=checkbox]:checked::after { transform: translateX(18px); background: #
   .mcpGrid { grid-template-columns: 1fr; }
 }
 
+@media (max-width: 760px) {
+  aside {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    height: auto;
+    flex-direction: row;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    border-right: none;
+    border-top: 1px solid var(--edge);
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  .logo, .asideFoot { display: none; }
+  nav {
+    display: flex;
+    flex-direction: row;
+    gap: 4px;
+    width: 100%;
+    justify-content: space-around;
+  }
+  nav button {
+    flex-direction: column;
+    gap: 3px;
+    padding: 6px 8px;
+    font-size: 10.5px;
+    min-width: 58px;
+    width: auto;
+    justify-content: center;
+  }
+  nav button .badge { margin-left: 0; }
+  main {
+    margin-left: 0;
+    padding: 14px 12px calc(86px + env(safe-area-inset-bottom));
+  }
+  h1 { font-size: 22px; }
+  .headControls { width: 100%; justify-content: space-between; }
+  .segmented { overflow-x: auto; max-width: 100%; }
+}
+
 @media (max-width: 680px) {
   .kpiGrid { grid-template-columns: 1fr; }
 }
