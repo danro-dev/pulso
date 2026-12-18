@@ -1,6 +1,7 @@
 # Requires administrator. Never use user-writable paths for the elevated task.
 param([switch]$Uninstall)
 $ErrorActionPreference = 'Stop'
+try {
 $task = 'PulsoAgent'
 $dir = Join-Path $env:ProgramW6432 'Pulso'
 $state = 'C:\ProgramData\Pulso'
@@ -37,3 +38,7 @@ for ($i = 0; $i -lt 10; $i++) {
  Start-Sleep -Seconds 1
 }
 if ((Get-ScheduledTask -TaskName $task -TaskPath '\').State -ne 'Running') { throw 'Pulso could not start. Check Task Scheduler.' }
+} catch {
+ $_ | Format-List -Force | Out-String | Set-Content -Path "$env:TEMP\pulso-setup.log" -Encoding UTF8
+ throw
+}

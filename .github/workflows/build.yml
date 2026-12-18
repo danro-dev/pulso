@@ -61,6 +61,7 @@ jobs:
         run: |
           $r = Start-Process -FilePath .\dist\Pulso-Windows-x64.exe -ArgumentList /S -WindowStyle Hidden -Wait -PassThru
           if ($r.ExitCode -ne 0) {
+            if (Test-Path "$env:TEMP\pulso-setup.log") { Get-Content "$env:TEMP\pulso-setup.log" }
             if (Test-Path "$env:ProgramFiles\Pulso\setup.ps1") {
               powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$env:ProgramFiles\Pulso\setup.ps1"
             }
