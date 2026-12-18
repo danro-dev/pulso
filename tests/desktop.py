@@ -1,6 +1,6 @@
 """Smoke test the actual static UI with an isolated, synthetic Tauri IPC fixture."""
 from pathlib import Path
-import math, time, json
+import math, time, json, os
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parent.parent
@@ -80,6 +80,23 @@ with sync_playwright() as pw:
         page.goto((root / 'ui/index.html').as_uri())
         page.wait_for_selector('.chart')
         page.wait_for_selector('.kpiGrid')
+
+        if os.environ.get('PULSO_UPDATE_DOCS') == '1':
+            docs = root / 'docs'
+            docs.mkdir(exist_ok=True)
+            page.set_viewport_size(dict(width=1280, height=860))
+            page.screenshot(path=str(docs / 'preview-light.png'))
+            page.click('#theme')
+            page.screenshot(path=str(docs / 'preview-dark.png'))
+            page.click('#nav [data-view="map"]')
+            page.wait_for_selector('svg.map.large')
+            page.locator('svg.map [data-country="DE"]').click()
+            page.screenshot(path=str(docs / 'destinations.png'))
+            page.click('#theme')
+            page.click('#nav [data-view="home"]')
+            page.set_viewport_size(dict(width=1240, height=890))
+            page.wait_for_selector('.chart')
+
         page.click('#period [data-period="week"]')
         page.click('#period [data-period="today"]')
         page.screenshot(path=str(root / 'target' / 'preview.png'))

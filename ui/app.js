@@ -1,22 +1,47 @@
 'use strict';
 const $ = s => document.querySelector(s), main = $('#content'), tip = $('#tip');
 const views = {
-  home: ['Resumen', 'M3 11 12 3l9 8v9H3z M9 20v-7h6v7'],
-  apps: ['Aplicaciones', 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z'],
-  map: ['Destinos', 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3Q4 12 12 21Q20 12 12 3'],
-  history: ['Historial', 'M4 19V9M10 19V4M16 19v-6M22 19V7'],
-  alerts: ['Cuarentena', 'M12 2 21 6v6q0 6-9 10-9-4-9-10V6zM12 7v6m0 3v.5'],
-  files: ['Archivos', 'M3 6h7l2 2h9v12H3zM3 9V4h7l2 2'],
-  settings: ['Ajustes', 'M3 6h5m4 0h9M3 12h10m4 0h4M3 18h3m4 0h11M8 4h4v4H8zM13 10h4v4h-4zM6 16h4v4H6z']
+  home: ['Resumen', '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>'],
+  apps: ['Aplicaciones', '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>'],
+  map: ['Destinos', '<circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/><path d="M12 3a13.5 13.5 0 0 0 0 18 13.5 13.5 0 0 0 0-18Z"/>'],
+  history: ['Historial', '<path d="M3 20h18"/><rect x="5" y="10" width="3" height="7" rx="1"/><rect x="10.5" y="5" width="3" height="12" rx="1"/><rect x="16" y="8" width="3" height="9" rx="1"/>'],
+  alerts: ['Cuarentena', '<path d="M12 3 4 6.5v5.5c0 4.8 3.4 8.7 8 10 4.6-1.3 8-5.2 8-10V6.5L12 3Z"/><path d="m9 12 2 2 4-4"/>'],
+  files: ['Archivos', '<path d="M3 7a2 2 0 0 1 2-2h4.2a2 2 0 0 1 1.6.8l1 1.2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/>'],
+  settings: ['Ajustes', '<path d="M4 6h4m4 0h8M4 12h10m4 0h2M4 18h6m4 0h6"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="12" cy="18" r="2"/>']
+};
+const icons = {
+  refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/>',
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  download: '<path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  trash: '<path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M6 6v13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V6"/>',
+  shieldCheck: '<path d="M12 3 4 6.5v5.5c0 4.8 3.4 8.7 8 10 4.6-1.3 8-5.2 8-10V6.5L12 3Z"/><path d="m9 12 2 2 4-4"/>',
+  shieldAlert: '<path d="M12 3 4 6.5v5.5c0 4.8 3.4 8.7 8 10 4.6-1.3 8-5.2 8-10V6.5L12 3Z"/><path d="M12 8v4m0 3.5v.5"/>',
+  shieldBan: '<path d="M12 3 4 6.5v5.5c0 4.8 3.4 8.7 8 10 4.6-1.3 8-5.2 8-10V6.5L12 3Z"/><path d="m8.5 8.5 7 7"/>',
+  activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  zap: '<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/>',
+  layers: '<path d="m12 3 9 4.5-9 4.5-9-4.5L12 3Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/><path d="M12 3a13.5 13.5 0 0 0 0 18 13.5 13.5 0 0 0 0-18Z"/>',
+  server: '<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><circle cx="7" cy="7" r=".6"/><circle cx="7" cy="17" r=".6"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'
+};
+const icon = (name, cls = '') => icons[name] ? `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${icons[name]}</svg>` : '';
+const avatarClass = name => {
+  let h = 0;
+  for (const ch of String(name || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return h % 6 ? `av${h % 6}` : '';
 };
 const viewKeys = Object.keys(views);
 const modes = ['Desactivada', 'Inteligente', 'Permanente'];
 const routeMeta = {
-  VPN: ['vpn', 'var(--vpn)'],
-  Directo: ['direct', 'var(--blue)'],
-  'Sin determinar': ['local', 'var(--mut)'],
-  Local: ['local', 'var(--line)'],
-  'Túnel': ['tunnel', 'var(--tunnel)']
+  VPN: ['vpn', 'var(--vpn)', 'lock'],
+  Directo: ['direct', 'var(--blue)', 'globe'],
+  'Sin determinar': ['local', 'var(--mut)', ''],
+  Local: ['local', 'var(--line)', 'server'],
+  'Túnel': ['tunnel', 'var(--tunnel)', 'shieldCheck']
 };
 const opNames = ['Apertura', 'Lectura', 'Escritura', 'Cierre'];
 const opClasses = ['direct', 'ok', 'warn', 'local'];
@@ -44,8 +69,8 @@ const title = (t, extra = '') => row(`<h2>${t}</h2>`, extra);
 const go = (target, label, app = 0) => `<button type="button" class="link" data-view="${target}" data-id="${app}">${esc(label)}</button>`;
 const split = (rx, tx, m = rx + tx) => `<div class="bar"><i style="width:${100 * rx / (m || 1)}%"></i><i style="width:${100 * tx / (m || 1)}%"></i></div>`;
 const amounts = r => `<div class="inline"><strong class="blue">↓ ${bytes(r.rx)}</strong><strong class="green">↑ ${bytes(r.tx)}</strong></div>`;
-const pill = (text, cls = '') => `<span class="pill ${cls}">${esc(text)}</span>`;
-const routePills = r => (r || '').split(',').map(x => x.trim()).filter(Boolean).map(x => pill(x, routeMeta[x]?.[0] || '')).join(' ') || '<span class="muted">—</span>';
+const pill = (text, cls = '', ico = '') => `<span class="pill ${cls}">${ico ? icon(ico, 'sm') : ''}${esc(text)}</span>`;
+const routePills = r => (r || '').split(',').map(x => x.trim()).filter(Boolean).map(x => pill(x, routeMeta[x]?.[0] || '', routeMeta[x]?.[2] || '')).join(' ') || '<span class="muted">—</span>';
 
 function table(head, rows) {
   return rows.length
@@ -142,7 +167,7 @@ function appTable(list) {
     <tr data-app="${a.id}">
       <td>
         <div class="appName">
-          <span class="initial">${esc(a.name[0]?.toUpperCase() || '?')}</span>
+          <span class="initial ${avatarClass(a.name)}">${esc(a.name[0]?.toUpperCase() || '?')}</span>
           <div style="min-width:0">
             <div>${go('apps', a.name, a.id)}</div>
             <div class="miniBar"><i style="width:${Math.max(3, 100 * total(a) / maxApp)}%"></i></div>
@@ -167,8 +192,8 @@ function flowTable(extra = '') {
       return `<button type="button" class="chip" data-route="${esc(val)}" aria-pressed="${state.route === val}">${esc(r)}</button>`;
     }).join('')}</div>
     <div class="inline">
-      <input id="flowSearch" style="width:200px" placeholder="Filtrar IP, puerto o proto" aria-label="Filtrar conexiones" value="${esc(state.q)}">
-      ${list.length ? '<button type="button" id="csvFlows">Exportar CSV</button>' : ''}
+      <div class="searchWrap"><input id="flowSearch" style="width:215px" placeholder="Filtrar IP, puerto o proto" aria-label="Filtrar conexiones" value="${esc(state.q)}">${icon('search')}</div>
+      ${list.length ? `<button type="button" id="csvFlows">${icon('download')}Exportar CSV</button>` : ''}
     </div>
   </div>`;
   return `<section>${title('Conexiones', extra || '<small>Muestras agregadas por segundo</small>')}${controls}${table(['Fecha', 'Proceso', 'Destino', 'Protocolo', 'Ruta', '#↓ / ↑'], list.map(r => `
@@ -197,10 +222,10 @@ function home() {
   const allRouteSum = Math.max(1, sum(data.routes, 'rx') + sum(data.routes, 'tx'));
 
   return `<div class="kpiGrid">
-    <div class="kpi"><small>Consumo de Internet</small><div class="kpiValue">${bytes(netTotal)}</div>${amounts({ rx, tx })}</div>
-    <div class="kpi"><small>Velocidad actual</small><div class="kpiValue">${bytes((latest.rx || 0) + (latest.tx || 0))}/s</div><small>Pico 60 s · ${bytes(peak)}/s</small></div>
-    <div class="kpi"><small>Aplicaciones activas</small><div class="kpiValue">${data.apps.length}</div><small>${vpnPct}% por VPN</small></div>
-    <div class="kpi"><small>Protección</small><div class="kpiValue ${blocked.length ? 'warn' : 'green'}">${blocked.length ? `${blocked.length} bloqueada${blocked.length === 1 ? '' : 's'}` : 'Sin bloqueos'}</div><small>${Number(settings.riskCount || 0).toLocaleString('es-ES')} reglas activas</small></div>
+    <div class="kpi"><div class="kpiHead"><small>Consumo de Internet</small><span class="kpiIcon">${icon('activity')}</span></div><div class="kpiValue">${bytes(netTotal)}</div>${amounts({ rx, tx })}</div>
+    <div class="kpi"><div class="kpiHead"><small>Velocidad actual</small><span class="kpiIcon green">${icon('zap')}</span></div><div class="kpiValue">${bytes((latest.rx || 0) + (latest.tx || 0))}/s</div><small>Pico 60 s · ${bytes(peak)}/s</small></div>
+    <div class="kpi"><div class="kpiHead"><small>Aplicaciones activas</small><span class="kpiIcon vpn">${icon('layers')}</span></div><div class="kpiValue">${data.apps.length}</div><small>${vpnPct}% por VPN</small></div>
+    <div class="kpi"><div class="kpiHead"><small>Protección</small><span class="kpiIcon ${blocked.length ? 'warn' : 'green'}">${icon(blocked.length ? 'shieldAlert' : 'shieldCheck')}</span></div><div class="kpiValue ${blocked.length ? 'warn' : 'green'}">${blocked.length ? `${blocked.length} bloqueada${blocked.length === 1 ? '' : 's'}` : 'Sin bloqueos'}</div><small>${Number(settings.riskCount || 0).toLocaleString('es-ES')} reglas activas</small></div>
   </div>
   <div class="grid">
     <section>${title('Tráfico en vivo', '<div class="inline"><span class="pill direct">↓ Descarga</span><span class="pill ok">↑ Subida</span><span class="tag">60 s</span></div>')}
@@ -252,7 +277,7 @@ function apps() {
     const list = filteredApps();
     const chips = [['all', 'Todas'], ['vpn', 'VPN'], ['direct', 'Directo'], ['blocked', 'Bloqueadas'], ['capture', 'Captura']];
     return `<section>${title('Consumo por aplicación', `<div class="inline">
-      <input style="width:210px" id="search" placeholder="Buscar aplicación o ruta" aria-label="Buscar aplicación" value="${esc(search)}">
+      <div class="searchWrap"><input style="width:220px" id="search" placeholder="Buscar aplicación o ruta" aria-label="Buscar aplicación" value="${esc(search)}">${icon('search')}</div>
       <select id="appSort" aria-label="Ordenar aplicaciones">
         <option value="total" ${appSort === 'total' ? 'selected' : ''}>Mayor total</option>
         <option value="rx" ${appSort === 'rx' ? 'selected' : ''}>Mayor descarga</option>
@@ -260,7 +285,7 @@ function apps() {
         <option value="name" ${appSort === 'name' ? 'selected' : ''}>Nombre A–Z</option>
         <option value="blocked" ${appSort === 'blocked' ? 'selected' : ''}>Bloqueadas primero</option>
       </select>
-      ${list.length ? '<button type="button" id="csvApps">Exportar CSV</button>' : ''}
+      ${list.length ? `<button type="button" id="csvApps">${icon('download')}Exportar CSV</button>` : ''}
     </div>`)}
     <div class="chips space">${chips.map(([k, lbl]) => `<button type="button" class="chip" data-appfilter="${k}" aria-pressed="${appFilter === k}">${lbl}</button>`).join('')}</div>
     <div id="appList">${appTable(list)}</div></section>${flowTable()}`;
@@ -269,10 +294,10 @@ function apps() {
   return `<section>
     ${row(go('apps', '← Aplicaciones'), `<div class="inline">${routePills(a.routes)}${a.blocked ? pill('Bloqueo activo', 'warn') : pill('Permitida', 'ok')}</div>`)}
     <div class="inline space" style="gap:14px">
-      <span class="initial lg">${esc(a.name[0]?.toUpperCase() || '?')}</span>
+      <span class="initial lg ${avatarClass(a.name)}">${esc(a.name[0]?.toUpperCase() || '?')}</span>
       <div style="min-width:0;flex:1">
         <h2>${esc(a.name)}</h2>
-        <div class="inline" style="margin-top:4px"><span class="mono muted">${esc(a.path)}</span><button type="button" class="link" id="copyPath" data-copy="${esc(a.path)}">Copiar ruta</button></div>
+        <div class="inline" style="margin-top:4px"><span class="mono muted">${esc(a.path)}</span><button type="button" class="link" id="copyPath" data-copy="${esc(a.path)}">${icon('copy', 'sm')}Copiar ruta</button></div>
       </div>
     </div>
     <div class="kpiGrid space" style="grid-template-columns:repeat(3,minmax(0,1fr))">
@@ -286,7 +311,7 @@ function apps() {
     </div>
     <small>${esc(settings.pcap || 'Linux · hasta 2048 bytes por paquete. Windows · requiere Npcap.')}</small>
     <div class="rule between">
-      <button type="button" class="${a.blocked ? 'primary' : 'danger'}" data-action="${a.blocked ? 'restore' : 'block'}" data-id="${a.id}">${a.blocked ? 'Restaurar Internet' : 'Bloquear Internet'}</button>
+      <button type="button" class="${a.blocked ? 'primary' : 'danger'}" data-action="${a.blocked ? 'restore' : 'block'}" data-id="${a.id}">${icon(a.blocked ? 'shieldCheck' : 'shieldBan')}${a.blocked ? 'Restaurar Internet' : 'Bloquear Internet'}</button>
       <div class="inline">${go('files', 'Archivos', a.id)}${go('history', 'Historial', a.id)}${go('map', 'Destinos', a.id)}</div>
     </div>
     ${a.status ? `<p class="space">${esc(a.status)}</p>` : ''}
@@ -331,9 +356,9 @@ function history() {
   </svg>` : '';
 
   return `${all.length ? `<div class="kpiGrid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
-    <div class="kpi"><small>Total histórico</small><div class="kpiValue">${bytes(grandTotal)}</div><small>${all.length} ${all.length === 1 ? 'mes' : 'meses'} registrados</small></div>
-    <div class="kpi"><small>Mes pico · ${label(peak.month)}</small><div class="kpiValue blue">${bytes(total(peak))}</div>${amounts(peak)}</div>
-    <div class="kpi"><small>Promedio mensual</small><div class="kpiValue">${bytes(avg)}</div><small>Solo tráfico de Internet</small></div>
+    <div class="kpi"><div class="kpiHead"><small>Total histórico</small><span class="kpiIcon">${icon('clock')}</span></div><div class="kpiValue">${bytes(grandTotal)}</div><small>${all.length} ${all.length === 1 ? 'mes' : 'meses'} registrados</small></div>
+    <div class="kpi"><div class="kpiHead"><small>Mes pico · ${label(peak.month)}</small><span class="kpiIcon green">${icon('zap')}</span></div><div class="kpiValue blue">${bytes(total(peak))}</div>${amounts(peak)}</div>
+    <div class="kpi"><div class="kpiHead"><small>Promedio mensual</small><span class="kpiIcon vpn">${icon('activity')}</span></div><div class="kpiValue">${bytes(avg)}</div><small>Solo tráfico de Internet</small></div>
   </div>` : ''}
   <section>${title('Consumo mensual', '<small>Todo el historial de Internet</small>')}
     ${peak ? `${barSvg}${all.map(m => `<div class="rule">${row(`<b>${label(m.month)}</b>`, amounts(m) + `<b>${bytes(total(m))}</b>`)}${split(m.rx, m.tx, total(peak))}</div>`).join('')}` : empty('Los primeros datos aparecerán al detectar tráfico.')}
@@ -344,9 +369,9 @@ function alerts() {
   const blockedApps = data.apps.filter(a => a.blocked);
   const protectOn = settings.protect !== '0';
   return `<div class="kpiGrid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
-    <div class="kpi"><small>Estado de protección</small><div class="kpiValue ${protectOn ? 'green' : 'warn'}">${protectOn ? 'Activa' : 'Pausada'}</div><small>${Number(settings.riskCount || 0).toLocaleString('es-ES')} rangos vigilados</small></div>
-    <div class="kpi"><small>Aplicaciones aisladas</small><div class="kpiValue ${blockedApps.length ? 'warn' : ''}">${blockedApps.length}</div><small>Aislamiento por ejecutable</small></div>
-    <div class="kpi"><small>Incidentes recientes</small><div class="kpiValue">${data.alerts.length}</div><small>Últimos 100 eventos</small></div>
+    <div class="kpi"><div class="kpiHead"><small>Estado de protección</small><span class="kpiIcon ${protectOn ? 'green' : 'warn'}">${icon(protectOn ? 'shieldCheck' : 'shieldAlert')}</span></div><div class="kpiValue ${protectOn ? 'green' : 'warn'}">${protectOn ? 'Activa' : 'Pausada'}</div><small>${Number(settings.riskCount || 0).toLocaleString('es-ES')} rangos vigilados</small></div>
+    <div class="kpi"><div class="kpiHead"><small>Aplicaciones aisladas</small><span class="kpiIcon ${blockedApps.length ? 'warn' : ''}">${icon('shieldBan')}</span></div><div class="kpiValue ${blockedApps.length ? 'warn' : ''}">${blockedApps.length}</div><small>Aislamiento por ejecutable</small></div>
+    <div class="kpi"><div class="kpiHead"><small>Incidentes recientes</small><span class="kpiIcon">${icon('activity')}</span></div><div class="kpiValue">${data.alerts.length}</div><small>Últimos 100 eventos</small></div>
   </div>
   <section>${title('Aplicaciones aisladas')}${appTable(blockedApps)}</section>
   <section>${title('Alertas recientes', '<small>Últimos 100 incidentes</small>')}${data.alerts.map(r => {
@@ -367,10 +392,10 @@ function alerts() {
 function files() {
   const ops = [[-1, 'Todas'], [0, 'Apertura'], [1, 'Lectura'], [2, 'Escritura'], [3, 'Cierre']];
   const list = data.files || [];
-  return `<section>${title('Actividad de archivos', list.length ? '<button type="button" id="csvFiles">Exportar CSV</button>' : '')}
+  return `<section>${title('Actividad de archivos', list.length ? `<button type="button" id="csvFiles">${icon('download')}Exportar CSV</button>` : '')}
     <p>Un acceso seguido de una conexión es un indicio. Por sí solo no confirma una subida.</p>
     <form class="inline" id="pathForm">
-      <input aria-label="Ruta de archivo" style="flex:1;min-width:200px" placeholder="Buscar por ruta" value="${esc(state.path)}" id="path">
+      <div class="searchWrap" style="flex:1;min-width:200px"><input aria-label="Ruta de archivo" placeholder="Buscar por ruta" value="${esc(state.path)}" id="path">${icon('search')}</div>
       <button type="submit">Buscar</button>
     </form>
     <div class="chips space">${ops.map(([k, lbl]) => `<button type="button" class="chip" data-op="${k}" aria-pressed="${state.op === k}">${lbl}</button>`).join('')}</div>
@@ -382,7 +407,7 @@ function preferences() {
   return `<form id="prefs"><div class="grid">
     <section><h2>Registro local</h2>
       <label><span>Años de historial</span><input name="years" type="number" min="1" max="100" required value="${Number(settings.years || 2)}"></label>
-      <div class="between space"><small>${bytes(data.disk)} ocupados en base local.</small><button type="button" id="pruneBtn">Limpiar vencidos</button></div>
+      <div class="between space"><small>${bytes(data.disk)} ocupados en base local.</small><button type="button" id="pruneBtn">${icon('trash')}Limpiar vencidos</button></div>
       ${check('files', 'Vigilar archivos de todo el sistema')}
       ${check('notify', 'Notificaciones del escritorio')}
       <h2 class="rule">Rutas de VPN</h2>
@@ -398,7 +423,7 @@ function preferences() {
       <label><span>IP y rangos adicionales de riesgo</span><textarea rows="3" name="custom" placeholder="Una dirección o red CIDR por línea">${esc(settings.custom)}</textarea></label>
       <div class="between space">
         <div><b>${Number(settings.riskCount || 0).toLocaleString('es-ES')} reglas</b><br><small>Lista · ${date(settings.drop)}<br>Países · ${date(settings.geo)}</small></div>
-        <button type="button" id="refreshIntelBtn">Actualizar listas ahora</button>
+        <button type="button" id="refreshIntelBtn">${icon('refresh')}Actualizar listas ahora</button>
       </div>
     </section>
   </div><div class="end space"><button type="submit" class="primary">Guardar ajustes</button></div></form>
@@ -439,7 +464,8 @@ async function update(request, okMsg = 'Cambio guardado') {
 function renderNav(blockedCount = 0) {
   $('#nav').innerHTML = Object.entries(views).map(([key, [text, path]]) => {
     const badge = key === 'alerts' && blockedCount > 0 ? `<span class="badge">${blockedCount}</span>` : '';
-    return `<button type="button" data-view="${key}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><span>${text}</span>${badge}</button>`;
+    const d = key === 'alerts' && blockedCount > 0 ? icons.shieldAlert : path;
+    return `<button type="button" data-view="${key}"><svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg><span>${text}</span>${badge}</button>`;
   }).join('');
 }
 
@@ -503,7 +529,8 @@ renderNav(0);
 function theme(v) {
   document.documentElement.style.colorScheme = v;
   localStorage.setItem('theme', v);
-  $('#theme').textContent = v === 'dark' ? '☀  Tema claro' : '☾  Tema oscuro';
+  $('#themeIcon').innerHTML = icon(v === 'dark' ? 'sun' : 'moon');
+  $('#themeText').textContent = v === 'dark' ? 'Tema claro' : 'Tema oscuro';
 }
 theme(localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light'));
 $('#theme').onclick = () => theme(localStorage.getItem('theme') === 'dark' ? 'light' : 'dark');

@@ -66,17 +66,11 @@ aside {
   padding: 0 10px 26px;
 }
 .logo svg {
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
   flex-shrink: 0;
   border-radius: 12px;
-  background: linear-gradient(155deg, #16d7c7, #2552da);
-  box-shadow: 0 6px 16px #225ed53d;
-  fill: none;
-  stroke: #fff;
-  stroke-width: 2.5;
-  stroke-linejoin: round;
-  stroke-linecap: round;
+  box-shadow: 0 8px 20px #0d2d6b47;
 }
 .logoSub {
   display: block;
@@ -101,7 +95,7 @@ button, input, select, textarea {
 }
 
 button, select { cursor: pointer; font-weight: 550; }
-button { transition: background 0.14s, border-color 0.14s, transform 0.1s; }
+button { transition: background 0.14s, border-color 0.14s, transform 0.1s; display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
 button:hover:not(:disabled) { background: var(--tint); }
 button:active:not(:disabled) { transform: scale(0.985); }
 button:disabled { opacity: 0.45; cursor: default; }
@@ -155,7 +149,7 @@ nav button[aria-current=page] {
 }
 
 .asideFoot { margin-top: auto; padding-top: 24px; }
-.asideFoot .ghost { width: 100%; padding: 9px 12px; color: var(--mut); }
+.asideFoot .ghost { width: 100%; justify-content: flex-start; padding: 9px 12px; color: var(--mut); }
 #health {
   display: flex;
   align-items: center;
@@ -254,9 +248,40 @@ p { margin: 8px 0; color: var(--mut); overflow-wrap: anywhere; }
   font-weight: 600;
   color: var(--ink);
 }
-#reload { font-size: 19px; padding: 5px 12px; line-height: 1.2; }
-#reload.spin { animation: spin 0.75s linear infinite; }
+#reload { padding: 8px 11px; line-height: 1; }
+#reload.spin svg { animation: spin 0.75s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+.ico {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ico.sm { width: 13px; height: 13px; stroke-width: 2; }
+
+.searchWrap { position: relative; display: inline-flex; align-items: center; }
+.searchWrap .ico { position: absolute; left: 11px; color: var(--mut); pointer-events: none; }
+.searchWrap input { padding-left: 34px; }
+
+.kpiHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.kpiIcon {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--blue) 14%, transparent);
+  color: var(--blue);
+  flex-shrink: 0;
+}
+.kpiIcon.green { background: color-mix(in srgb, var(--green) 15%, transparent); color: var(--green); }
+.kpiIcon.vpn { background: color-mix(in srgb, var(--vpn) 15%, transparent); color: var(--vpn); }
+.kpiIcon.warn { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
 
 .grid { display: grid; grid-template-columns: 1.12fr 1fr; gap: 16px; }
 .kpiGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
@@ -412,13 +437,18 @@ tr[data-app]:hover { background: var(--line); cursor: pointer; }
   border-radius: 11px;
   width: 32px;
   height: 32px;
-  background: var(--tint);
+  background: linear-gradient(135deg, #2563eb26, #0ea5e926);
   color: var(--blue);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
   flex-shrink: 0;
 }
-.initial.lg { width: 46px; height: 46px; font-size: 20px; border-radius: 14px; }
+.initial.av1 { background: linear-gradient(135deg, #0d948829, #10b98129); color: var(--green); }
+.initial.av2 { background: linear-gradient(135deg, #7c3aed26, #6366f126); color: var(--vpn); }
+.initial.av3 { background: linear-gradient(135deg, #0284c726, #06b6d426); color: var(--tunnel); }
+.initial.av4 { background: linear-gradient(135deg, #d9770626, #f59e0b26); color: var(--warn); }
+.initial.av5 { background: linear-gradient(135deg, #e11d4824, #f43f5e24); color: var(--danger); }
+.initial.lg { width: 48px; height: 48px; font-size: 20px; border-radius: 14px; }
 .appName { font-weight: 600; display: flex; align-items: center; gap: 10px; max-width: 260px; }
 .empty { text-align: center; padding: 32px 12px; color: var(--mut); }
 .mono, code { font: 12px/1.55 Consolas, "Cascadia Mono", monospace; overflow-wrap: anywhere; }
