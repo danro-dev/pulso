@@ -27,14 +27,13 @@ jobs:
       - name: Sensor integration on disposable Linux runner
         if: runner.os == 'Linux' && github.event_name == 'push'
         run: |
-          testbin=$(find target/release/deps -type f -executable -name 'pulso_agent-*' | head -1)
-          sudo env PULSO_SENSOR_PROBE=1 "$testbin" --ignored --exact probe::native_events --nocapture
+          export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sudo env PULSO_SENSOR_PROBE=1"
+          cargo test --locked --release --no-default-features --bin pulso-agent -- --ignored --exact probe::native_events --nocapture
       - name: Sensor integration on disposable Windows runner
         if: runner.os == 'Windows' && github.event_name == 'push'
         run: |
           $env:PULSO_SENSOR_PROBE = '1'
-          $testbin = Get-ChildItem target/release/deps/pulso_agent-*.exe | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-          & $testbin.FullName --ignored --exact probe::native_events --nocapture
+          cargo test --locked --release --no-default-features --bin pulso-agent -- --ignored --exact probe::native_events --nocapture
       - run: cargo build --locked --release
       - name: Package Linux
         if: runner.os == 'Linux'
