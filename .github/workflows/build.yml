@@ -60,7 +60,13 @@ jobs:
         timeout-minutes: 3
         run: |
           $r = Start-Process -FilePath .\dist\Pulso-Windows-x64.exe -ArgumentList /S -WindowStyle Hidden -Wait -PassThru
-          if ($r.ExitCode -ne 0) { throw "Installation failed ($($r.ExitCode))" }
+          if ($r.ExitCode -ne 0) {
+            if (Test-Path "$env:ProgramFiles\Pulso\setup.ps1") {
+              powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$env:ProgramFiles\Pulso\setup.ps1"
+            }
+            Get-ScheduledTask -TaskName PulsoAgent -ErrorAction SilentlyContinue | Format-List *
+            throw "Installation failed ($($r.ExitCode))"
+          }
           & "$env:ProgramFiles\Pulso\pulso-agent.exe" --status
           if ($LASTEXITCODE -ne 0) {throw "No response"}
           Start-Process -FilePath "$env:ProgramFiles\Pulso\Uninstall.exe" -ArgumentList /S -WindowStyle Hidden -Wait
