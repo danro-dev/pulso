@@ -20,8 +20,12 @@ Section "Pulso"
  SetShellVarContext all
  SetOutPath "$INSTDIR"
  File "setup.ps1"
+ IfFileExists "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" 0 +3
+ StrCpy $1 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+ Goto +2
+ StrCpy $1 "powershell.exe"
  IfFileExists "$INSTDIR\pulso-agent.exe" 0 install
- nsExec::ExecToLog 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\setup.ps1" -Uninstall'
+ nsExec::ExecToLog '"$1" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\setup.ps1" -Uninstall'
  Pop $0
  install:
  File "..\..\target\release\pulso.exe"
@@ -36,7 +40,7 @@ Section "Pulso"
  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pulso" "DisplayIcon" "$INSTDIR\pulso.exe"
  CreateShortcut "$SMPROGRAMS\Pulso.lnk" "$INSTDIR\pulso.exe"
  CreateShortcut "$SMSTARTUP\Pulso Notificaciones.lnk" "$INSTDIR\pulso.exe" "--notify"
- nsExec::ExecToLog 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\setup.ps1"'
+ nsExec::ExecToLog '"$1" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\setup.ps1"'
  Pop $0
  StrCmp $0 0 done
  MessageBox MB_ICONSTOP "Error al iniciar Pulso. Revisa la tarea PulsoAgent." /SD IDOK
@@ -46,7 +50,11 @@ Section "Pulso"
 SectionEnd
 Section "Uninstall"
  SetShellVarContext all
- nsExec::ExecToLog 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\setup.ps1" -Uninstall'
+ IfFileExists "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" 0 +3
+ StrCpy $1 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+ Goto +2
+ StrCpy $1 "powershell.exe"
+ nsExec::ExecToLog '"$1" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\setup.ps1" -Uninstall'
  Pop $0
  StrCmp $0 0 cleanup
  Abort

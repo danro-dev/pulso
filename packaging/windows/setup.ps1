@@ -32,5 +32,8 @@ $trigger = New-ScheduledTaskTrigger -AtStartup
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1)
 Register-ScheduledTask -TaskName $task -TaskPath '\' -Action $act -Trigger $trigger -Settings $settings -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
 Start-ScheduledTask -TaskName $task -TaskPath '\'
-Start-Sleep -Seconds 3
+for ($i = 0; $i -lt 10; $i++) {
+ if ((Get-ScheduledTask -TaskName $task -TaskPath '\').State -eq 'Running') { break }
+ Start-Sleep -Seconds 1
+}
 if ((Get-ScheduledTask -TaskName $task -TaskPath '\').State -ne 'Running') { throw 'Pulso could not start. Check Task Scheduler.' }
