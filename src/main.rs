@@ -148,7 +148,7 @@ fn handle(db: &Connection, req: &Value, bus: &Bus) -> Result<Value> {
             }
             tx.commit()?;
             if get(db, "online", "1") == "1" {
-                intel::update(bus.clone());
+                intel::update(bus.clone(), false);
             }
         }
         "refresh" => {
@@ -156,7 +156,10 @@ fn handle(db: &Connection, req: &Value, bus: &Bus) -> Result<Value> {
                 get(db, "online", "1") == "1",
                 "Activa las actualizaciones en Ajustes"
             );
-            intel::update(bus.clone());
+            intel::update(bus.clone(), true);
+        }
+        "prune" => {
+            store::prune(db)?;
         }
         "capture" => {
             let mode = req["mode"]
@@ -222,6 +225,7 @@ fn serve(mut stream: TcpStream, key: &str, db: &Connection, bus: &Bus) -> Result
     Ok(())
 }
 fn agent() -> Result<()> {
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let root = pulso::home();
     fs::create_dir_all(&root)?;
@@ -271,11 +275,12 @@ fn agent() -> Result<()> {
         if advance {
             last = Instant::now();
             if tick % 86400 == 0 {
+                engine.invalidate();
                 if let Err(e) = store::prune(&db) {
                     issue(&db, &e.to_string())
                 }
                 if get(&db, "online", "1") == "1" {
-                    intel::update(bus.clone());
+                    intel::update(bus.clone(), false);
                 }
             }
             tick += 1;
@@ -288,6 +293,7 @@ fn agent() -> Result<()> {
             }
         }
         if let Err(e) = engine.step(&db, batch, advance) {
+            engine.invalidate();
             let msg = e.to_string();
             if last_error != msg {
                 issue(&db, &msg);

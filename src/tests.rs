@@ -98,3 +98,111 @@ fn mode_is_per_application() {
     assert_eq!(data[0]["mode"], 2);
     assert_eq!(data[1]["mode"], 0);
 }
+#[test]
+fn can_isolate_rejects_system_and_pulso_binaries() {
+    assert!(!engine::can_isolate("pulso.exe"));
+    assert!(!engine::can_isolate(r"C:\Program Files\Pulso\pulso.exe"));
+    assert!(!engine::can_isolate("/usr/bin/pulso"));
+    assert!(!engine::can_isolate("/usr/lib/pulso/pulso-agent"));
+    assert!(!engine::can_isolate(r"C:\Windows\System32\svchost.exe"));
+    assert!(!engine::can_isolate("/usr/lib/systemd/systemd"));
+    assert!(!engine::can_isolate("relative/path/app"));
+    assert!(engine::can_isolate("/usr/bin/curl"));
+    #[cfg(windows)]
+    assert!(engine::can_isolate(r"C:\Apps\demo.exe"));
+}
+#[test]
+fn invalidate_clears_stale_path_ids_after_prune() {
+    let db = setup();
+    put(&db, "online", "0").unwrap();
+    let mut e = engine::Engine::default();
+    let old_ts = 10;
+    e.step(
+        &db,
+        vec![(old_ts, Event::File(0, "stale.txt".into(), 0))],
+        false,
+    )
+    .unwrap();
+    store::prune(&db).unwrap();
+    e.invalidate();
+    e.step(
+        &db,
+        vec![(now(), Event::File(0, "stale.txt".into(), 1))],
+        false,
+    )
+    .unwrap();
+    let r = store::report(&db, &json!({"period":"all","view":"files"})).unwrap();
+    assert_eq!(r["files"].as_array().unwrap().len(), 1);
+    assert_eq!(r["files"][0]["path"], "stale.txt");
+    assert_eq!(r["files"][0]["op"], 1);
+}
+#[test]
+fn report_supports_route_query_op_and_app_countries() {
+    let db = setup();
+    put(&db, "online", "0").unwrap();
+    let mut e = engine::Engine::default();
+    let t = now();
+    e.step(
+        &db,
+        vec![
+            (t, Event::Net(net(true, "203.0.113.10", 500))),
+            (t, Event::Net(net(true, "192.168.1.50", 200))),
+            (t, Event::File(0, "/tmp/alpha.log".into(), 0)),
+            (t, Event::File(0, "/tmp/beta.log".into(), 2)),
+        ],
+        false,
+    )
+    .unwrap();
+    let app_id = rows(&db, "SELECT id FROM apps LIMIT 1", []).unwrap()[0]["id"]
+        .as_i64()
+        .unwrap();
+    let filtered = store::report(
+        &db,
+        &json!({"period":"all","view":"apps","app":app_id,"route":"Local","q":"192.168.1.50"}),
+    )
+    .unwrap();
+    assert_eq!(filtered["flows"].as_array().unwrap().len(), 1);
+    assert_eq!(filtered["flows"][0]["ip"], "192.168.1.50");
+    assert!(filtered["countries"].is_array());
+    let files = store::report(&db, &json!({"period":"all","view":"files","op":2})).unwrap();
+    assert_eq!(files["files"].as_array().unwrap().len(), 1);
+    assert_eq!(files["files"][0]["path"], "/tmp/beta.log");
+}
+#[test]
+fn handle_validates_settings_refresh_and_prune() {
+    let db = setup();
+    let bus = Bus {
+        events: bounded(8).0,
+        drops: Default::default(),
+    };
+    assert!(handle(
+        &db,
+        &json!({"cmd":"settings","years":0,"notify":true,"online":false,"files":true,"protect":true}),
+        &bus
+    )
+    .is_err());
+    assert!(handle(
+        &db,
+        &json!({"cmd":"settings","years":101,"notify":true,"online":false,"files":true,"protect":true}),
+        &bus
+    )
+    .is_err());
+    assert!(handle(
+        &db,
+        &json!({"cmd":"settings","years":2,"custom":"0.0.0.0/0"}),
+        &bus
+    )
+    .is_err());
+    handle(
+        &db,
+        &json!({"cmd":"settings","years":3,"notify":true,"online":false,"files":true,"protect":true,"custom":"203.0.113.0/24"}),
+        &bus,
+    )
+    .unwrap();
+    assert!(handle(&db, &json!({"cmd":"refresh"}), &bus).is_err());
+    db.execute("INSERT INTO issues VALUES(10,'expired')", [])
+        .unwrap();
+    handle(&db, &json!({"cmd":"prune"}), &bus).unwrap();
+    let issues = rows(&db, "SELECT * FROM issues", []).unwrap();
+    assert!(issues.is_empty());
+}

@@ -19,9 +19,24 @@ fn main() {
             if !notify_only {
                 if let Some(window) = app.get_webview_window("main") {
                     window.show()?;
+                    let _ = window.set_focus();
                 }
             }
             std::thread::spawn(move || {
+                let lock_path = std::env::temp_dir().join("pulso-notify.lock");
+                let _lock = loop {
+                    if let Ok(file) = std::fs::OpenOptions::new()
+                        .write(true)
+                        .create(true)
+                        .truncate(false)
+                        .open(&lock_path)
+                    {
+                        if file.try_lock().is_ok() {
+                            break Some(file);
+                        }
+                    }
+                    std::thread::sleep(std::time::Duration::from_secs(10));
+                };
                 let mut last = 0;
                 loop {
                     if let Ok(v) = pulso::call(serde_json::json!({"cmd":"notifications"})) {

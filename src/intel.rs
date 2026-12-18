@@ -80,7 +80,7 @@ fn download_geo() -> Result<()> {
     }
     Err(anyhow!("No se pudo descargar la base de países DB-IP"))
 }
-pub fn update(bus: Bus) {
+pub fn update(bus: Bus, force: bool) {
     if FETCHING.swap(true, Ordering::AcqRel) {
         return;
     }
@@ -90,11 +90,12 @@ pub fn update(bus: Bus) {
             ("geo", 86400 * 28, download_geo as fn() -> Result<()>),
         ] {
             let stamp = pulso::home().join(format!("{name}.checked"));
-            if fs::metadata(&stamp)
-                .and_then(|m| m.modified())
-                .ok()
-                .and_then(|s| s.elapsed().ok())
-                .is_some_and(|t| t.as_secs() < interval)
+            if !force
+                && fs::metadata(&stamp)
+                    .and_then(|m| m.modified())
+                    .ok()
+                    .and_then(|s| s.elapsed().ok())
+                    .is_some_and(|t| t.as_secs() < interval)
             {
                 continue;
             }

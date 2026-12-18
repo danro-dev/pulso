@@ -10,15 +10,39 @@
 </head>
 <body>
 <aside>
-<div class="logo"><svg viewBox="0 0 36 36"><path d="M5 19H11L15 9L20 27L24 15L27 19H31"/></svg>Pulso</div>
+<div class="logo">
+<svg viewBox="0 0 36 36" aria-hidden="true"><path d="M5 19H11L15 9L20 27L24 15L27 19H31"/></svg>
+<div><span>Pulso</span><small class="logoSub">Monitor local</small></div>
+</div>
 <nav id="nav" aria-label="Navegación"></nav>
-<div class="asideFoot"><button id="theme" class="ghost">Cambiar tema</button><div id="health" role="status">Conectando…</div></div>
+<div class="asideFoot">
+<button id="theme" class="ghost" type="button">Cambiar tema</button>
+<div id="health" role="status"><span class="dot"></span><span id="healthText">Conectando…</span></div>
+</div>
 </aside>
 <main>
-<header><div><div class="over" id="context">ESTE EQUIPO</div><h1 id="title">Resumen</h1></div>
-<div class="inline"><select id="period" aria-label="Período"><option value="today">Hoy</option><option value="week">Últimos 7 días</option><option value="month">Este mes</option><option value="year">Este año</option><option value="all">Todo el historial</option></select><button id="reload" aria-label="Actualizar datos">↻</button></div></header>
-<div id="banner"></div><div id="content"><section>Consultando el monitor local…</section></div>
+<header>
+<div class="headTitle">
+<div class="over" id="context">ESTE EQUIPO</div>
+<h1 id="title">Resumen</h1>
+</div>
+<div class="headControls">
+<div class="liveChip" id="liveChip" aria-live="polite" hidden><span class="dot live"></span><span id="liveSpeed"></span></div>
+<div class="segmented" id="period" role="group" aria-label="Período">
+<button type="button" data-period="today" aria-pressed="true">Hoy</button>
+<button type="button" data-period="week" aria-pressed="false">7 días</button>
+<button type="button" data-period="month" aria-pressed="false">Mes</button>
+<button type="button" data-period="year" aria-pressed="false">Año</button>
+<button type="button" data-period="all" aria-pressed="false">Todo</button>
+</div>
+<button id="reload" type="button" aria-label="Actualizar datos" title="Actualizar (R)">↻</button>
+</div>
+</header>
+<div id="banner"></div>
+<div id="content"><section>Consultando el monitor local…</section></div>
 </main>
-<dialog id="question"><h2></h2><p></p><div class="end"><button id="cancel">Cancelar</button><button id="confirm" class="primary">Confirmar</button></div></dialog>
+<dialog id="question"><h2></h2><p></p><div class="end"><button id="cancel" type="button">Cancelar</button><button id="confirm" class="primary" type="button">Confirmar</button></div></dialog>
+<div id="tip" class="tip" hidden></div>
 <div id="toast" role="status" hidden></div>
-</body></html>
+</body>
+</html>

@@ -122,16 +122,19 @@ pub fn report(db: &Connection, req: &Value) -> Result<Value> {
     let mut result = json!({"apps":overview,"routes":routes,"months":months,"samples":samples,"interfaces":interfaces,"alerts":alerts,"settings":settings,"issues":issues,"now":now()});
     let view = req["view"].as_str().unwrap_or("");
     let offset = req["offset"].as_i64().unwrap_or(0).max(0);
-    if view == "map" || view == "home" {
+    if view == "map" || view == "home" || id > 0 {
         result["countries"]=json!(rows(db,"SELECT country,sum(rx) rx,sum(tx) tx FROM flows WHERE ts>=?1 AND (?2=0 OR app=?2) AND route IN ('Directo','VPN','Sin determinar') GROUP BY country ORDER BY sum(tx+rx) DESC",params![day,id])?);
     }
     if matches!(view, "apps" | "map" | "home" | "alerts") {
         let filter = req["filter"].as_str().unwrap_or("");
-        result["flows"]=json!(rows(db,"SELECT f.*,a.name FROM flows f JOIN apps a ON a.id=f.app WHERE ts>=?1 AND (?2=0 OR app=?2) AND (?3='' OR country=?3) ORDER BY f.ts DESC,f.rowid DESC LIMIT 80 OFFSET ?4",params![day,id,filter,offset])?);
+        let route = req["route"].as_str().unwrap_or("");
+        let q = req["q"].as_str().unwrap_or("");
+        result["flows"]=json!(rows(db,"SELECT f.*,a.name FROM flows f JOIN apps a ON a.id=f.app WHERE ts>=?1 AND (?2=0 OR app=?2) AND (?3='' OR country=?3) AND (?5='' OR f.route=?5) AND (?6='' OR instr(lower(f.ip),lower(?6))>0 OR instr(lower(a.name),lower(?6))>0 OR instr(lower(f.proto),lower(?6))>0 OR cast(f.port as text)=?6) ORDER BY f.ts DESC,f.rowid DESC LIMIT 80 OFFSET ?4",params![day,id,filter,offset,route,q])?);
     }
     if view == "files" || id > 0 {
         let path = req["path"].as_str().unwrap_or("");
-        result["files"]=json!(rows(db,"SELECT f.ts,f.pid,f.op,p.path,a.name,f.app FROM files f JOIN paths p ON p.id=f.file JOIN apps a ON a.id=f.app WHERE ts>=?1 AND (?2=0 OR app=?2) AND (?3='' OR instr(lower(p.path),lower(?3))>0) ORDER BY f.ts DESC,f.rowid DESC LIMIT 80 OFFSET ?4",params![day,id,path,offset])?);
+        let op = req["op"].as_i64().unwrap_or(-1);
+        result["files"]=json!(rows(db,"SELECT f.ts,f.pid,f.op,p.path,a.name,f.app FROM files f JOIN paths p ON p.id=f.file JOIN apps a ON a.id=f.app WHERE ts>=?1 AND (?2=0 OR app=?2) AND (?3='' OR instr(lower(p.path),lower(?3))>0) AND (?5=-1 OR f.op=?5) ORDER BY f.ts DESC,f.rowid DESC LIMIT 80 OFFSET ?4",params![day,id,path,offset,op])?);
     }
     if id > 0 {
         result["packets"]=json!(rows(db,"SELECT ts,ip,length(data) bytes,hex(substr(data,1,96)) preview FROM captures WHERE app=? ORDER BY rowid DESC LIMIT 32",[id])?);

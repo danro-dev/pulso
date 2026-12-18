@@ -43,6 +43,32 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist
           & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /INPUTCHARSET UTF8 packaging\windows\pulso.nsi
+      - name: Install, query and remove on Ubuntu
+        if: runner.os == 'Linux' && github.event_name == 'push'
+        timeout-minutes: 3
+        run: |
+          sudo apt-get install -y ./dist/Pulso-Linux-amd64.deb
+          sleep 4
+          if ! sudo /usr/lib/pulso/pulso-agent --status; then
+            sudo systemctl status pulso.service --no-pager || true
+            sudo journalctl -u pulso.service -n 50 --no-pager || true
+            exit 1
+          fi
+          sudo apt-get remove -y pulso
+      - name: Install, query and remove on Windows
+        if: runner.os == 'Windows' && github.event_name == 'push'
+        timeout-minutes: 3
+        run: |
+          $r = Start-Process -FilePath .\dist\Pulso-Windows-x64.exe -ArgumentList /S -WindowStyle Hidden -Wait -PassThru
+          if ($r.ExitCode -ne 0) { throw "Installation failed ($($r.ExitCode))" }
+          & "$env:ProgramFiles\Pulso\pulso-agent.exe" --status
+          if ($LASTEXITCODE -ne 0) {throw "No response"}
+          Start-Process -FilePath "$env:ProgramFiles\Pulso\Uninstall.exe" -ArgumentList /S -WindowStyle Hidden -Wait
+          for ($i = 0; $i -lt 15; $i++) {
+            if (-not (Get-ScheduledTask -TaskName PulsoAgent -ErrorAction SilentlyContinue)) { break }
+            Start-Sleep 1
+          }
+          if (Get-ScheduledTask -TaskName PulsoAgent -ErrorAction SilentlyContinue) {throw "Agent task not removed"}
       - uses: actions/upload-artifact@v4
         with:
           name: Pulso-${{ runner.os }}

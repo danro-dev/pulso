@@ -13,7 +13,7 @@ InstallDir "$PROGRAMFILES64\Pulso"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "Spanish"
 Function .onInit
- MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Pulso registrará la actividad de red y los accesos a archivos del equipo durante dos años por defecto. Iniciará un monitor con Windows y consultará las listas de Spamhaus y DB-IP. Puede bloquear aplicaciones automáticamente. Requiere WebView2. Los datos se conservan al desinstalar." IDOK +2
+ MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Pulso registrará la actividad de red y los accesos a archivos del equipo durante dos años por defecto. Iniciará un monitor con Windows y consultará las listas de Spamhaus y DB-IP. Puede bloquear aplicaciones automáticamente. Requiere WebView2. Los datos se conservan al desinstalar." /SD IDOK IDOK +2
  Abort
 FunctionEnd
 Section "Pulso"
@@ -28,6 +28,10 @@ Section "Pulso"
  File "..\..\target\release\pulso-agent.exe"
  WriteUninstaller "$INSTDIR\Uninstall.exe"
  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pulso" "DisplayName" "Pulso"
+ WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pulso" "DisplayVersion" "0.1.0"
+ WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pulso" "Publisher" "danro-dev"
+ WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pulso" "NoModify" 1
+ WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pulso" "NoRepair" 1
  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pulso" "UninstallString" '"$INSTDIR\Uninstall.exe"'
  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pulso" "DisplayIcon" "$INSTDIR\pulso.exe"
  CreateShortcut "$SMPROGRAMS\Pulso.lnk" "$INSTDIR\pulso.exe"
@@ -35,7 +39,8 @@ Section "Pulso"
  nsExec::ExecToLog 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\setup.ps1"'
  Pop $0
  StrCmp $0 0 done
- MessageBox MB_ICONSTOP "Error al iniciar Pulso. Revisa la tarea PulsoAgent."
+ MessageBox MB_ICONSTOP "Error al iniciar Pulso. Revisa la tarea PulsoAgent." /SD IDOK
+ SetErrorLevel 2
  Abort
  done:
 SectionEnd

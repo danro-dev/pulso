@@ -41,6 +41,8 @@ pub fn can_isolate(path: &str) -> bool {
                 | "wininit.exe"
                 | "pulso-agent.exe"
                 | "pulso-agent"
+                | "pulso.exe"
+                | "pulso"
                 | "csrss.exe"
                 | "smss.exe"
                 | "winlogon.exe"
@@ -114,6 +116,11 @@ fn protocol(p: u8) -> String {
     }
 }
 impl Engine {
+    pub fn invalidate(&mut self) {
+        self.paths.clear();
+        self.apps.clear();
+        self.initialized = false;
+    }
     fn name(&self, pid: u32) -> String {
         self.system
             .process(Pid::from_u32(pid))
@@ -130,6 +137,7 @@ impl Engine {
         Ok(id)
     }
     fn refresh(&mut self, db: &Connection) -> Result<()> {
+        self.recent.clear();
         self.watch = get(db, "files", "1") == "1";
         self.intel.load(db);
         self.rules.nets = self.intel.risks.keys().copied().collect();
@@ -167,6 +175,7 @@ impl Engine {
         for (path, _, _) in &self.rules.exceptions {
             self.rules.flags.entry(path.clone()).or_insert(0);
         }
+        put(db, "riskCount", &self.rules.nets.len().to_string())?;
         self.initialized = true;
         Ok(())
     }
@@ -308,7 +317,7 @@ impl Engine {
             )?;
         }
         db.execute("INSERT INTO alerts(ts,app,pid,service,ip,port,proto,route,source,bytes,action) VALUES(?,?,?,?,?,?,?,?,?,?,?)",params![now(),id,n.pid,self.service(n.pid),n.ip.to_string(),n.port,protocol(n.proto),route,source,if n.denied==0{n.bytes}else{0},action])?;
-        self.initialized = false;
+        if isolate { self.initialized = false; }
         Ok(())
     }
     pub fn step(&mut self, db: &Connection, batch: Vec<(i64, Event)>, advance: bool) -> Result<()> {

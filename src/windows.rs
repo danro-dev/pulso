@@ -119,6 +119,7 @@ pub fn start(bus: Bus) {
         })
         .build();
     std::thread::spawn(move || {
+        let _ = stop_trace_by_name("Pulso.Network.Files");
         let trace = KernelTrace::new()
             .named("Pulso.Network.Files".into())
             .enable(tcp)
@@ -162,7 +163,7 @@ fn refresh_services() {
         }
         let mut buf = vec![0u64; 32768];
         let (mut count, mut needed, mut resume) = (0, 0, 0);
-        let ok = EnumServicesStatusExW(
+        let mut ok = EnumServicesStatusExW(
             h,
             SC_ENUM_PROCESS_INFO,
             SERVICE_WIN32,
@@ -174,6 +175,24 @@ fn refresh_services() {
             &mut resume,
             std::ptr::null(),
         );
+        if ok == 0 && needed > 0 && needed <= 2 * 1024 * 1024 {
+            let cap = (needed as usize).div_ceil(8);
+            buf.resize(cap, 0);
+            count = 0;
+            resume = 0;
+            ok = EnumServicesStatusExW(
+                h,
+                SC_ENUM_PROCESS_INFO,
+                SERVICE_WIN32,
+                SERVICE_ACTIVE,
+                buf.as_mut_ptr().cast(),
+                (cap * 8) as u32,
+                &mut needed,
+                &mut count,
+                &mut resume,
+                std::ptr::null(),
+            );
+        }
         CloseServiceHandle(h);
         if ok == 0 {
             return;

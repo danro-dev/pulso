@@ -10,6 +10,7 @@ if (Get-ScheduledTask -TaskName $task -TaskPath '\' -ErrorAction SilentlyContinu
  Unregister-ScheduledTask -TaskName $task -TaskPath '\' -Confirm:$false
 }
 Get-Process -Name 'pulso','pulso-agent' -ErrorAction SilentlyContinue | Where-Object { $_.Path -in @("$dir\pulso.exe","$dir\pulso-agent.exe") } | Stop-Process -Force
+Start-Sleep -Milliseconds 500
 if ($Uninstall) {
  Get-NetFirewallRule -DisplayName 'Pulso-*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match '^Pulso-[a-f0-9]{64}$' } | Remove-NetFirewallRule
  return
