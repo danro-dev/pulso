@@ -1,1 +1,24 @@
-<!doctype html><html lang="es"><meta charset="utf-8"><title>Pulso</title></html>
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pulso</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="world.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<aside>
+<div class="logo"><svg viewBox="0 0 36 36"><path d="M5 19H11L15 9L20 27L24 15L27 19H31"/></svg>Pulso</div>
+<nav id="nav" aria-label="Navegación"></nav>
+<div class="asideFoot"><button id="theme" class="ghost">Cambiar tema</button><div id="health" role="status">Conectando…</div></div>
+</aside>
+<main>
+<header><div><div class="over" id="context">ESTE EQUIPO</div><h1 id="title">Resumen</h1></div>
+<div class="inline"><select id="period" aria-label="Período"><option value="today">Hoy</option><option value="week">Últimos 7 días</option><option value="month">Este mes</option><option value="year">Este año</option><option value="all">Todo el historial</option></select><button id="reload" aria-label="Actualizar datos">↻</button></div></header>
+<div id="banner"></div><div id="content"><section>Consultando el monitor local…</section></div>
+</main>
+<dialog id="question"><h2></h2><p></p><div class="end"><button id="cancel">Cancelar</button><button id="confirm" class="primary">Confirmar</button></div></dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>

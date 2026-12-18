@@ -28,6 +28,8 @@ mod os;
 #[cfg(target_os = "linux")]
 #[path = "linux.rs"]
 mod os;
+#[cfg(test)]
+mod probe;
 mod store;
 #[cfg(test)]
 mod tests;

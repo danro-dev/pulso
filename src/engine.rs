@@ -164,6 +164,9 @@ impl Engine {
                 self.rules.flags.insert(path, flags);
             }
         }
+        for (path, _, _) in &self.rules.exceptions {
+            self.rules.flags.entry(path.clone()).or_insert(0);
+        }
         self.initialized = true;
         Ok(())
     }
