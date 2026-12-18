@@ -412,3 +412,14 @@ fn update_manifest_and_hash_verification() {
     assert_eq!(parsed.short_commit, "deadbee");
     assert_eq!(parsed.asset.sha256, hash);
 }
+#[test]
+fn icons_png_and_base64_encoding() {
+    assert_eq!(pulso::icons::base64_encode(b"Man"), "TWFu");
+    assert_eq!(pulso::icons::base64_encode(b"Pulso"), "UHVsc28=");
+    let rgba = [255u8, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255];
+    let png = pulso::icons::encode_png(2, 2, &rgba).unwrap();
+    assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+    assert!(png.windows(4).any(|w| w == b"IHDR"));
+    assert!(png.windows(4).any(|w| w == b"IDAT"));
+    assert!(png.windows(4).any(|w| w == b"IEND"));
+}

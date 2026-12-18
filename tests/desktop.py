@@ -19,10 +19,10 @@ apps = [
         reason='',
     )
     for i, (name, rx, tx, route) in enumerate([
-        ('Navegador', 5300000000, 260000000, 'VPN'),
-        ('Reproductor', 2800000000, 130000000, 'Directo'),
+        ('Gemini', 5300000000, 260000000, 'VPN'),
+        ('Microsoft Edge', 2800000000, 130000000, 'Directo'),
         ('Nube', 1600000000, 1300000000, 'VPN'),
-        ('Correo', 330000000, 48000000, 'Directo'),
+        ('Discord', 330000000, 48000000, 'Directo'),
     ])
 ]
 sample = dict(
@@ -131,13 +131,26 @@ with sync_playwright() as pw:
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.add_init_script(
-            "window.calls=[];window.__TAURI__={core:{invoke:async(name,payload)=>{const req=(payload&&payload.request)||{cmd:name};window.calls.push(req);window.last=req;return "
+            "window.calls=[];window.__TAURI__={core:{invoke:async(name,payload)=>{if(name==='app_icons'){return {'/demo/Discord':'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='};}const req=(payload&&payload.request)||{cmd:name};window.calls.push(req);window.last=req;return "
             + json.dumps(fixture)
             + "}}}"
         )
         page.goto((root / 'ui/index.html').as_uri())
         page.wait_for_selector('.chart')
         page.wait_for_selector('.kpiGrid')
+
+        def check_theme_alignment():
+            ico = page.locator('#themeIcon').bounding_box()
+            txt = page.locator('#themeText').bounding_box()
+            assert ico and txt
+            assert abs((ico['y'] + ico['height'] / 2) - (txt['y'] + txt['height'] / 2)) <= 2.0
+
+        check_theme_alignment()
+        page.click('#theme')
+        page.wait_for_timeout(120)
+        check_theme_alignment()
+        page.click('#theme')
+        page.wait_for_timeout(120)
 
         if os.environ.get('PULSO_UPDATE_DOCS') == '1':
             docs = root / 'docs'
@@ -170,6 +183,8 @@ with sync_playwright() as pw:
             page.click('#nav [data-view="' + view + '"]')
             page.wait_for_selector('#content section')
             if view == 'apps':
+                page.wait_for_selector('.appIcoBrand')
+                page.wait_for_selector('.appIcoImg')
                 page.fill('table[data-smart-table="appsMain"] [data-col-filter="name"]', 'Nube')
                 page.click('table[data-smart-table="appsMain"] [data-sort-col="rx"]')
                 page.screenshot(path=str(root / 'target' / 'apps.png'))
@@ -201,6 +216,9 @@ with sync_playwright() as pw:
             if view == 'settings':
                 assert page.locator('#period').is_hidden()
                 page.wait_for_selector('#copyMcp')
+                page.wait_for_selector('[data-copy-prompt="chatgpt"]')
+                page.wait_for_selector('[data-copy-prompt="claude"]')
+                page.wait_for_selector('[data-copy-prompt="antigravity"]')
                 page.wait_for_selector('#checkUpdateBtn')
                 page.wait_for_selector('#applyUpdateBtn')
                 page.click('#checkUpdateBtn')

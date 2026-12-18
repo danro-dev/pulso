@@ -11,6 +11,13 @@ async fn query(request: Value) -> Result<Value, String> {
 }
 
 #[tauri::command]
+async fn app_icons(paths: Vec<String>) -> Result<std::collections::HashMap<String, String>, String> {
+    tauri::async_runtime::spawn_blocking(move || pulso::icons::extract_batch(&paths))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 async fn apply_update(app: tauri::AppHandle) -> Result<Value, String> {
     let res = tauri::async_runtime::spawn_blocking(|| {
         pulso::call(serde_json::json!({"cmd": "apply_update"})).map_err(|e| e.to_string())
@@ -85,7 +92,7 @@ fn main() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![query, apply_update])
+        .invoke_handler(tauri::generate_handler![query, apply_update, app_icons])
         .run(tauri::generate_context!())
         .expect("Pulso no pudo abrir la ventana");
 }

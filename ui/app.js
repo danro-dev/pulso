@@ -28,10 +28,12 @@ const icons = {
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/><path d="M12 3a13.5 13.5 0 0 0 0 18 13.5 13.5 0 0 0 0-18Z"/>',
   server: '<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><circle cx="7" cy="7" r=".6"/><circle cx="7" cy="17" r=".6"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-  arrowDown: '<path d="M12 4v14m0 0-5-5m5 5 5-5"/>',
-  arrowUp: '<path d="M12 20V6m0 0-5 5m5-5 5 5"/>',
-  arrowRight: '<path d="M5 12h14m0 0-5-5m5 5-5 5"/>',
-  arrowLeft: '<path d="M19 12H5m0 0 5-5m-5 5 5 5"/>',
+  arrowDown: '<path d="M12 5v14"/><path d="m18 13-6 6-6-6"/>',
+  arrowUp: '<path d="M12 19V5"/><path d="m6 11 6-6 6 6"/>',
+  arrowRight: '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>',
+  arrowLeft: '<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>',
+  chevronRight: '<path d="m9 18 6-6-6-6"/>',
+  chevronLeft: '<path d="m15 18-6-6 6-6"/>',
   sortNone: '<path d="m8 9 4-4 4 4"/><path d="m16 15-4 4-4-4"/>',
   sortAsc: '<path d="m8 14 4-4 4 4"/>',
   sortDesc: '<path d="m8 10 4 4 4-4"/>',
@@ -44,6 +46,209 @@ const avatarClass = name => {
   for (const ch of String(name || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return h % 6 ? `av${h % 6}` : '';
 };
+
+const appIconCache = new Map();
+const appIconRequested = new Set();
+
+const brandIcons = {
+  gemini: {
+    bg: 'linear-gradient(135deg,#2563eb26,#8b5cf626,#06b6d426)',
+    fg: '#3b82f6',
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="gemG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#3b82f6"/><stop offset="50%" stop-color="#8b5cf6"/><stop offset="100%" stop-color="#06b6d4"/></linearGradient></defs><path fill="url(#gemG)" d="M12 2c.6 5.2 4.8 9.4 10 10-5.2.6-9.4 4.8-10 10-.6-5.2-4.8-9.4-10-10 5.2-.6 9.4-4.8 10-10Z"/></svg>'
+  },
+  antigravity: {
+    bg: 'linear-gradient(135deg,#2563eb26,#06b6d426)',
+    fg: '#2563eb',
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="M12 3 4.5 19.5l7.5-4 7.5 4L12 3Z"/><circle cx="12" cy="12" r="2.1" fill="#06b6d4"/></svg>'
+  },
+  microsoft: {
+    bg: '#0078d41f',
+    fg: '#0078d4',
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.2" fill="#f25022"/><rect x="13" y="3" width="8" height="8" rx="1.2" fill="#7fba00"/><rect x="3" y="13" width="8" height="8" rx="1.2" fill="#00a4ef"/><rect x="13" y="13" width="8" height="8" rx="1.2" fill="#ffb900"/></svg>'
+  },
+  edge: {
+    bg: '#0078d421',
+    fg: '#0078d4',
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.5 14.2c-1 2.9-3.9 5-7.4 5-4.3 0-7.8-3.3-7.8-7.4 0-3.2 2.1-6 5.1-7-1.9 1.6-2.4 4.3-1 6.3 1.2 1.7 3.5 2.2 5.4 1.2.9-.5 1.8-.3 2.3.5.4.6.2 1.4-.5 1.8-1.5.9-3.5 1-5 .2 1.6 1.8 4.4 2.1 6.5.8 1-.6 2.1-.2 2.4.6ZM12 3a9 9 0 0 0-8.9 7.8C4.4 6.6 8.3 4 12.6 4.4c3.9.4 7 3.6 7.3 7.5a5 5 0 0 0-4.9-4.1c-2.6 0-4.7 1.8-5 4.2.5-1.5 2-2.5 3.7-2.5 2.3 0 4.2 1.8 4.2 4.1 0 .2 0 .4-.1.6 1.4-.7 2.4-2.1 2.4-3.7A8.5 8.5 0 0 0 12 3Z"/></svg>'
+  },
+  chrome: {
+    bg: '#4285f41f',
+    fg: '#4285f4',
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.6" fill="currentColor"/><path stroke="currentColor" stroke-width="2" d="M12 8.4h8.2M8.9 13.8l-4.1-7M15.1 13.8l-4.1 7"/></svg>'
+  },
+  code: {
+    bg: '#007acc21',
+    fg: '#007acc',
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m17.5 3-7.4 6.8L5.4 6 3.5 7.4l4.7 4.6-4.7 4.6L5.4 18l4.7-3.8 7.4 6.8 3-1.5V4.5L17.5 3Zm-.5 4.7v8.6l-4.9-4.3 4.9-4.3Z"/></svg>'
+  },
+  chatgpt: {
+    bg: '#10a37f1f',
+    fg: '#10a37f',
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 3.5a3.7 3.7 0 0 1 3.2 1.9 3.7 3.7 0 0 1 4.4 4.8 3.7 3.7 0 0 1 0 5.6 3.7 3.7 0 0 1-4.4 4.8 3.7 3.7 0 0 1-6.4 0 3.7 3.7 0 0 1-4.4-4.8 3.7 3.7 0 0 1 0-5.6 3.7 3.7 0 0 1 4.4-4.8A3.7 3.7 0 0 1 12 3.5Zm0 5.2-2.9 1.7v3.3l2.9 1.7 2.9-1.7v-3.3L12 8.7Z"/></svg>'
+  },
+  claude: {
+    bg: '#d977571f',
+    fg: '#d97757',
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5 4.2 16.5M6.5 4.8l11 14.4M17.5 4.8l-11 14.4"/></svg>'
+  },
+  firefox: {
+    bg: '#ff71391f',
+    fg: '#ff7139',
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M12 21a9 9 0 1 0-7.7-4.3"/><path fill="currentColor" d="M14.5 7.5c2.2 1.4 3.5 3.7 3.5 6a6 6 0 1 1-11.2-3c.8-1.4 2.3-2.3 4-2.5-.6 1.1-.3 2.5.8 3.2 1.2.8 2.8.2 3.2-1.2.2-.9 0-1.8-.3-2.5Z"/></svg>'
+  },
+  brave: {
+    bg: '#fb542b1f',
+    fg: '#fb542b',
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="m12 3 7 3.5-1.5 9.5L12 21l-5.5-5L5 6.5 12 3Z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="m9 10 3 2 3-2m-3 2v4"/></svg>'
+  },
+  discord: {
+    bg: '#5865f21f',
+    fg: '#5865f2',
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" d="M8 6.5c2.6-.7 5.4-.7 8 0l2.2 2c1.2 2.8 1.5 5.8.8 8.7l-3.3 1.5-1.2-1.8c-1.6.4-3.4.4-5 0l-1.2 1.8L5 17.2c-.7-2.9-.4-5.9.8-8.7l2.2-2Z"/><circle cx="9.5" cy="12.5" r="1.2" fill="currentColor"/><circle cx="14.5" cy="12.5" r="1.2" fill="currentColor"/></svg>'
+  },
+  telegram: {
+    bg: '#26a5e41f',
+    fg: '#26a5e4',
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" d="m20.5 4.5-17 6.8 5.4 2.1 2.1 5.6 3.2-3.5 4.2 3 2.1-14Z"/><path stroke="currentColor" stroke-width="1.7" d="m8.9 13.4 8.6-6.2"/></svg>'
+  },
+  whatsapp: {
+    bg: '#25d3661f',
+    fg: '#1fa855',
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" d="M12 3.5a8.5 8.5 0 0 0-7.4 12.7L3.5 20.5l4.4-1.1A8.5 8.5 0 1 0 12 3.5Z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M9.5 9.2c.4 2.3 2.6 4.4 4.9 4.8l1.2-1.1"/></svg>'
+  },
+  spotify: {
+    bg: '#1db9541f',
+    fg: '#1db954',
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.9"/><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="M7.5 9.5c3.2-.9 6.6-.6 9.3.8M8.3 12.6c2.6-.7 5.3-.5 7.5.7M9.2 15.6c2-.5 4-.3 5.7.5"/></svg>'
+  },
+  steam: {
+    bg: '#1b28381f',
+    fg: '#3b82f6',
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="15" cy="8.5" r="3.5" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="7.5" cy="15.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m12.3 10.9-3.1 2.9m-5.2-1 2.8 1.5"/></svg>'
+  },
+  docker: {
+    bg: '#2496ed1f',
+    fg: '#2496ed',
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M3 13.5h15.5c1.5 0 2.5-1 2.5-2.3 0-.8-.5-1.4-1.2-1.7M5 13.5c0 4 3 6.5 7.5 6.5s7.8-2.5 8.3-6.5"/><path fill="currentColor" d="M6 9.5h2.5V12H6zm3.3 0h2.5V12H9.3zm3.3 0h2.5V12h-2.5zM9.3 6.5h2.5V9H9.3zm3.3 0h2.5V9h-2.5z"/></svg>'
+  },
+  git: {
+    bg: '#f050321f',
+    fg: '#f05032',
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="6.5" r="2" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="7" cy="17.5" r="2" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="17" cy="9.5" r="2" fill="none" stroke="currentColor" stroke-width="1.9"/><path fill="none" stroke="currentColor" stroke-width="1.9" d="M7 8.5v7M7 8.5c0 2 3 2 8 1"/></svg>'
+  },
+  node: {
+    bg: '#3399331f',
+    fg: '#339933',
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" d="m12 3 7.5 4.3v9.4L12 21l-7.5-4.3V7.3L12 3Z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M9.5 14.5V9.5l5 5V9.5"/></svg>'
+  },
+  python: {
+    bg: '#3776ab1f',
+    fg: '#3776ab',
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" d="M12 3.5c-3 0-3.5 1.3-3.5 2.7v2h4.5v1H7.2C5.2 9.2 4 10.6 4 12.8s1 3.6 3 3.6h1.5v-2.2c0-1.6 1.2-2.8 3-2.8h4c1.5 0 2.5-1 2.5-2.5V6.2c0-1.5-1.4-2.7-6-2.7ZM12 20.5c3 0 3.5-1.3 3.5-2.7v-2H11v-1h5.8c2 0 3.2-1.4 3.2-3.6s-1-3.6-3-3.6h-1.5v2.2c0 1.6-1.2 2.8-3 2.8h-4c-1.5 0-2.5 1-2.5 2.5v2.7c0 1.5 1.4 2.7 6 2.7Z"/></svg>'
+  },
+  rust: {
+    bg: '#ea580c1f',
+    fg: '#ea580c',
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/></svg>'
+  },
+  vpn: {
+    bg: '#7c3aed1f',
+    fg: '#7c3aed',
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" d="M12 3 4.5 6.5V12c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6.5L12 3Z"/><rect x="9" y="11" width="6" height="4.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path fill="none" stroke="currentColor" stroke-width="1.7" d="M10.2 11V9.5a1.8 1.8 0 0 1 3.6 0V11"/></svg>'
+  },
+  terminal: {
+    bg: '#0f172a1f',
+    fg: 'var(--ink)',
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="m7.5 9.5 3 2.5-3 2.5m5 0h4"/></svg>'
+  },
+  pulso: {
+    bg: 'linear-gradient(135deg,#0d2d6b26,#14e8d226)',
+    fg: '#165dcc',
+    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="M3 12h3.5l2.5-6.5L12 18.5l2.8-8.5L16.8 12H21"/></svg>'
+  }
+};
+
+function matchBrand(name, path) {
+  const s = `${name || ''} ${path || ''}`.toLowerCase();
+  if (/\bgemini\b/.test(s)) return 'gemini';
+  if (/antigravity/.test(s)) return 'antigravity';
+  if (/msedge|\bedge\b/.test(s)) return 'edge';
+  if (/microsoft|windows|svchost|explorer|onedrive|teams|outlook|winword|excel|powerpnt|msmpeng|smartscreen|searchhost|runtimebroker|taskhost|winget|store/.test(s)) return 'microsoft';
+  if (/chrome|chromium/.test(s)) return 'chrome';
+  if (/vscode|\bcode\.exe\b|\/code$/.test(s)) return 'code';
+  if (/chatgpt|openai/.test(s)) return 'chatgpt';
+  if (/claude|anthropic/.test(s)) return 'claude';
+  if (/firefox/.test(s)) return 'firefox';
+  if (/brave/.test(s)) return 'brave';
+  if (/discord/.test(s)) return 'discord';
+  if (/telegram/.test(s)) return 'telegram';
+  if (/whatsapp/.test(s)) return 'whatsapp';
+  if (/spotify/.test(s)) return 'spotify';
+  if (/steam/.test(s)) return 'steam';
+  if (/docker/.test(s)) return 'docker';
+  if (/\bgit\b|git-remote/.test(s)) return 'git';
+  if (/\bnode(\.exe)?\b/.test(s)) return 'node';
+  if (/python/.test(s)) return 'python';
+  if (/cargo|rustc/.test(s)) return 'rust';
+  if (/tailscale|wireguard|wg-quick|openvpn|nordvpn|protonvpn|mullvad|vpn/.test(s)) return 'vpn';
+  if (/powershell|pwsh|cmd\.exe|windowsterminal|\bwt\.exe\b|bash|zsh/.test(s)) return 'terminal';
+  if (/pulso/.test(s)) return 'pulso';
+  return '';
+}
+
+function appIconHtml(a, large = false) {
+  const path = String(a?.path || '');
+  const sz = large ? ' lg' : '';
+  const cached = appIconCache.get(path);
+  if (cached) {
+    return `<span class="appIco${sz}" data-icon-path="${esc(path)}"><img class="appIcoImg" src="${esc(cached)}" alt=""></span>`;
+  }
+  const key = matchBrand(a?.name, path);
+  if (key && brandIcons[key]) {
+    const b = brandIcons[key];
+    return `<span class="appIco appIcoBrand${sz}" style="--brand:${b.bg};color:${b.fg}" data-icon-path="${esc(path)}">${b.svg}</span>`;
+  }
+  const ch = esc((a?.name || '?')[0]?.toUpperCase() || '?');
+  return `<span class="initial${sz} ${avatarClass(a?.name)}" data-icon-path="${esc(path)}">${ch}</span>`;
+}
+
+async function hydrateAppIcons(list) {
+  if (!native || !Array.isArray(list) || !list.length) return;
+  const missing = [];
+  for (const a of list) {
+    const p = String(a?.path || '').trim();
+    if (p && !appIconRequested.has(p) && !appIconCache.has(p)) {
+      appIconRequested.add(p);
+      missing.push(p);
+      if (missing.length >= 64) break;
+    }
+  }
+  if (!missing.length) return;
+  try {
+    const map = await native.invoke('app_icons', { paths: missing });
+    if (!map || typeof map !== 'object') return;
+    for (const [p, uri] of Object.entries(map)) {
+      if (typeof uri === 'string' && uri.startsWith('data:image/')) {
+        appIconCache.set(p, uri);
+      }
+    }
+    for (const el of document.querySelectorAll('[data-icon-path]')) {
+      const p = el.dataset.iconPath;
+      const uri = appIconCache.get(p);
+      if (!uri) continue;
+      const large = el.classList.contains('lg');
+      const wrap = document.createElement('span');
+      wrap.className = `appIco${large ? ' lg' : ''}`;
+      wrap.dataset.iconPath = p;
+      const img = document.createElement('img');
+      img.className = 'appIcoImg';
+      img.src = uri;
+      img.alt = '';
+      wrap.appendChild(img);
+      el.replaceWith(wrap);
+    }
+  } catch { /* ignore when running without native icon extractor */ }
+}
 
 const viewKeys = Object.keys(views);
 const modes = ['Desactivada', 'Inteligente', 'Permanente'];
@@ -88,7 +293,7 @@ const routePills = r => (r || '').split(',').map(x => x.trim()).filter(Boolean).
 
 function pages(list) {
   return state.offset || list.length === 80
-    ? `<div class="space between"><button type="button" data-step="-80" ${!state.offset ? 'disabled' : ''}>${icon('arrowLeft', 'sm')}Anterior</button><small>Registros ${state.offset + 1}–${state.offset + list.length}</small><button type="button" data-step="80" ${list.length < 80 ? 'disabled' : ''}>Siguiente${icon('arrowRight', 'sm')}</button></div>`
+    ? `<div class="space between"><button type="button" data-step="-80" ${!state.offset ? 'disabled' : ''}>${icon('chevronLeft', 'sm')}Anterior</button><small>Registros ${state.offset + 1}–${state.offset + list.length}</small><button type="button" data-step="80" ${list.length < 80 ? 'disabled' : ''}>Siguiente${icon('chevronRight', 'sm')}</button></div>`
     : '';
 }
 
@@ -218,7 +423,8 @@ function speed() {
 function world(big = false) {
   const list = data.countries || [], top = list.filter(r => atlas.points[r.country] && total(r) > 0);
   const max = Math.max(1, ...top.map(total));
-  return `<svg class="map ${big ? 'large' : ''}" viewBox="0 0 720 308" role="img" aria-label="Países de las IP contactadas">
+  return `<div class="mapFrame"><svg class="map ${big ? 'large' : ''}" viewBox="0 0 720 308" role="img" aria-label="Países de las IP contactadas">
+    <path stroke="var(--line)" stroke-width=".6" stroke-dasharray="3 4" fill="none" d="M0 77H720M0 154H720M0 231H720M180 0V308M360 0V308M540 0V308"/>
     <path fill="var(--blue)" opacity=".2" fill-rule="evenodd" stroke="var(--card)" stroke-width=".7" d="${atlas.path}"/>
     ${top.map(x => {
       const [a, b] = atlas.points[x.country], r = 4 + Math.sqrt(total(x) / max) * 9;
@@ -228,7 +434,7 @@ function world(big = false) {
         <circle class="bubble" cx="${a}" cy="${b}" r="${r}" fill="${active ? 'var(--green)' : 'var(--blue)'}" stroke="var(--edge)" stroke-width="${active ? '2.5' : '1.8'}"/>
       </g>`;
     }).join('')}
-  </svg>`;
+  </svg></div>`;
 }
 
 function appTable(id, list) {
@@ -238,7 +444,7 @@ function appTable(id, list) {
       key: 'name', label: 'Aplicación', sortable: true, filter: 'text',
       value: a => `${a.name} ${a.path}`,
       sortVal: a => a.name,
-      render: a => `<div class="appName"><span class="initial ${avatarClass(a.name)}">${esc(a.name[0]?.toUpperCase() || '?')}</span><div style="min-width:0"><div>${go('apps', a.name, a.id)}</div><div class="miniBar"><i style="width:${Math.max(3, 100 * total(a) / maxApp)}%"></i></div></div></div>${a.blocked ? pill('Bloqueada', 'warn') : ''}`
+      render: a => `<div class="appName">${appIconHtml(a, false)}<div style="min-width:0;flex:1"><div class="appTitleRow">${go('apps', a.name, a.id)}${a.blocked ? pill('Bloqueada', 'warn') : ''}</div><div class="miniBar"><i style="width:${Math.max(3, 100 * total(a) / maxApp)}%"></i></div></div></div>`
     },
     {
       key: 'routes', label: 'Ruta', sortable: true, filter: 'select', options: ['VPN', 'Directo', 'Local', 'Túnel'],
@@ -286,7 +492,10 @@ function flowTable(extra = '') {
     {
       key: 'name', label: 'Proceso', sortable: true, filter: 'text',
       value: r => `${r.name} ${r.pid} ${r.service || ''}`,
-      render: r => `${go('apps', r.name, r.app)}<br><small>PID ${r.pid} ${esc(r.service)}</small>`
+      render: r => {
+        const appObj = (data.apps || []).find(a => a.id === r.app) || { name: r.name, path: r.path || r.name };
+        return `<div class="inline" style="gap:8px;flex-wrap:nowrap">${appIconHtml(appObj, false)}<div style="min-width:0">${go('apps', r.name, r.app)}<div><small>PID ${r.pid} ${esc(r.service)}</small></div></div></div>`;
+      }
     },
     {
       key: 'ip', label: 'Destino', sortable: true, filter: 'text',
@@ -335,11 +544,11 @@ function home() {
   <div class="grid">
     <section>${title('Tráfico en vivo', `<div class="inline">${pill('Descarga', 'direct', 'arrowDown')}${pill('Subida', 'ok', 'arrowUp')}<span class="tag">60 s</span></div>`)}
       ${speed()}</section>
-    <section>${title('Destinos globales', go('map', 'Ver mapa', 0, 'arrowRight', true))}${world()}
-      ${list.length ? list.slice(0, 4).map(c => `<div class="between" style="margin-top:8px"><div><b>${esc(country(c.country))}</b><div class="miniBar"><i style="width:${Math.max(4, 100 * total(c) / maxC)}%"></i></div></div>${amounts(c)}</div>`).join('') : '<p>Aún no hay destinos geolocalizados.</p>'}
+    <section>${title('Destinos globales', go('map', 'Ver mapa', 0, 'chevronRight', true))}${world()}
+      ${list.length ? list.slice(0, 4).map(c => `<div class="between" style="margin-top:8px"><div class="inline" style="gap:8px"><span class="ccBadge">${esc(c.country || '—')}</span><div><b>${esc(country(c.country))}</b><div class="miniBar"><i style="width:${Math.max(4, 100 * total(c) / maxC)}%"></i></div></div></div>${amounts(c)}</div>`).join('') : '<p>Aún no hay destinos geolocalizados.</p>'}
       <small class="space" style="display:block">IP Geolocation by DB-IP · Natural Earth</small></section>
   </div>
-  ${blocked.length ? `<div class="note between"><b>${blocked.length} ${blocked.length === 1 ? 'aplicación con bloqueo solicitado' : 'aplicaciones con bloqueo solicitado'}</b>${go('alerts', 'Revisar en Cuarentena', 0, 'arrowRight', true)}</div>` : ''}
+  ${blocked.length ? `<div class="note between"><b>${blocked.length} ${blocked.length === 1 ? 'aplicación con bloqueo solicitado' : 'aplicaciones con bloqueo solicitado'}</b>${go('alerts', 'Revisar en Cuarentena', 0, 'chevronRight', true)}</div>` : ''}
   <section>${title('Rutas de red', '<small>El túnel exterior y la red local se muestran aparte</small>')}
     <div class="stackBar">${allRoutes.map(k => {
       const v = total(data.routes.find(x => x.route === k) || {});
@@ -352,7 +561,7 @@ function home() {
       const pct = Math.round(100 * v / allRouteSum);
       return `<div style="flex:1;min-width:100px"><small class="inline" style="gap:6px"><span class="dot" style="background:${routeMeta[k][1]}"></span>${k}</small><h2>${bytes(v)}</h2><small>${pct}%</small></div>`;
     }).join('')}</div></section>
-  <section>${title('Principales aplicaciones', go('apps', 'Ver todas', 0, 'arrowRight', true))}${appTable('homeApps', data.apps.slice(0, 6))}</section>
+  <section>${title('Principales aplicaciones', go('apps', 'Ver todas', 0, 'chevronRight', true))}${appTable('homeApps', data.apps.slice(0, 6))}</section>
   <section>${title('Adaptadores de red', '<small>Contadores del sistema, incluidos los túneles</small>')}${smartTable('adapters', [
     { key: 'name', label: 'Interfaz', sortable: true, filter: 'text', render: a => `<b>${esc(a.name)}</b>` },
     { key: 'route', label: 'Tipo', sortable: true, filter: 'select', render: a => routePills(a.route) },
@@ -402,9 +611,9 @@ function apps() {
   }
   const topCountries = (data.countries || []).filter(c => c.country).slice(0, 5);
   return `<section>
-    ${row(go('apps', 'Aplicaciones', 0, 'arrowLeft'), `<div class="inline">${routePills(a.routes)}${a.blocked ? pill('Bloqueo activo', 'warn') : pill('Permitida', 'ok')}</div>`)}
+    ${row(go('apps', 'Aplicaciones', 0, 'chevronLeft'), `<div class="inline">${routePills(a.routes)}${a.blocked ? pill('Bloqueo activo', 'warn') : pill('Permitida', 'ok')}</div>`)}
     <div class="inline space" style="gap:14px">
-      <span class="initial lg ${avatarClass(a.name)}">${esc(a.name[0]?.toUpperCase() || '?')}</span>
+      ${appIconHtml(a, true)}
       <div style="min-width:0;flex:1">
         <h2>${esc(a.name)}</h2>
         <div class="inline" style="margin-top:4px"><span class="mono muted">${esc(a.path)}</span><button type="button" class="link" id="copyPath" data-copy="${esc(a.path)}">${icon('copy', 'sm')}Copiar ruta</button></div>
@@ -428,7 +637,7 @@ function apps() {
   </section>
   <div class="grid">
     <section>${title('Tráfico en vivo (60 s)')}${speed()}</section>
-    <section>${title('Destinos de esta aplicación', go('map', 'Ver mapa', a.id, 'arrowRight', true))}${topCountries.length ? topCountries.map(c => row(`<b>${esc(country(c.country))}</b>`, amounts(c))).join('') : empty('Sin destinos externos en este período')}</section>
+    <section>${title('Destinos de esta aplicación', go('map', 'Ver mapa', a.id, 'chevronRight', true))}${topCountries.length ? topCountries.map(c => row(`<span class="inline" style="gap:8px"><span class="ccBadge">${esc(c.country || '—')}</span><b>${esc(country(c.country))}</b></span>`, amounts(c))).join('') : empty('Sin destinos externos en este período')}</section>
   </div>
   ${flowTable()}
   <section>${title('Paquetes recientes', '<small>Disección DPI (TLS SNI / DNS / HTTP) + volcado hexadecimal</small>')}${smartTable('packets', [
@@ -441,15 +650,18 @@ function apps() {
 }
 
 function mapView() {
-  const maxC = Math.max(1, ...(data.countries || []).map(total));
+  const list = data.countries || [];
+  const maxC = Math.max(1, ...list.map(total));
+  const grand = Math.max(1, list.reduce((s, c) => s + total(c), 0));
   return `<section>${title('País estimado de las conexiones', state.filter ? `<button type="button" class="chip" data-country="" aria-pressed="true">Filtro: ${esc(country(state.filter))}${icon('x', 'xs')}</button>` : '')}
     ${world(true)}<small>La IP puede corresponder a un intermediario. Haz clic en un país para filtrar. IP Geolocation by DB-IP · Natural Earth.</small>
     ${smartTable('countries', [
-      { key: 'country', label: 'País', sortable: true, filter: 'text', value: c => country(c.country), render: c => `${c.country ? `<button type="button" class="link" data-country="${esc(c.country)}">${esc(country(c.country))}</button>` : 'Sin determinar'}<div class="miniBar"><i style="width:${Math.max(3, 100 * total(c) / maxC)}%"></i></div>` },
+      { key: 'country', label: 'País', sortable: true, filter: 'text', value: c => `${c.country} ${country(c.country)}`, render: c => `<div class="inline" style="gap:8px;flex-wrap:nowrap"><span class="ccBadge">${esc(c.country || '—')}</span><div style="min-width:0;flex:1">${c.country ? `<button type="button" class="link" data-country="${esc(c.country)}">${esc(country(c.country))}</button>` : 'Sin determinar'}<div class="miniBar"><i style="width:${Math.max(3, 100 * total(c) / maxC)}%"></i></div></div></div>` },
       { key: 'rx', label: 'Recibido', num: true, sortable: true, sortVal: c => c.rx || 0, render: c => `<span class="blue">${bytes(c.rx)}</span>` },
       { key: 'tx', label: 'Enviado', num: true, sortable: true, sortVal: c => c.tx || 0, render: c => `<span class="green">${bytes(c.tx)}</span>` },
-      { key: 'total', label: 'Total', num: true, sortable: true, sortVal: c => total(c), render: c => `<b>${bytes(total(c))}</b>` }
-    ], data.countries || [], { sortCol: 'total', sortDir: 'desc' })}</section>${flowTable()}`;
+      { key: 'total', label: 'Total', num: true, sortable: true, sortVal: c => total(c), render: c => `<b>${bytes(total(c))}</b>` },
+      { key: 'pct', label: 'Cuota', num: true, sortable: true, sortVal: c => total(c), render: c => `${(100 * total(c) / grand).toFixed(1)}%` }
+    ], list, { sortCol: 'total', sortDir: 'desc' })}</section>${flowTable()}`;
 }
 
 function analysisView() {
@@ -595,10 +807,25 @@ function files() {
     ], list, { sortCol: 'ts', sortDir: 'desc' })}${pages(list)}</section>`;
 }
 
-function mcpSnippet() {
+function mcpBinPath() {
   const isWin = /Windows/i.test(navigator.userAgent) || String(settings.sensor || '').includes('ETW');
-  const cmd = isWin ? 'C:\\Program Files\\Pulso\\pulso-agent.exe' : '/usr/lib/pulso/pulso-agent';
-  return JSON.stringify({ mcpServers: { pulso: { command: cmd, args: ['--mcp'] } } }, null, 2);
+  return isWin ? 'C:\\Program Files\\Pulso\\pulso-agent.exe' : '/usr/lib/pulso/pulso-agent';
+}
+
+function mcpSnippet() {
+  return JSON.stringify({ mcpServers: { pulso: { command: mcpBinPath(), args: ['--mcp'] } } }, null, 2);
+}
+
+function mcpPrompt(agent) {
+  const bin = mcpBinPath();
+  const tools = 'pulso_get_overview, pulso_list_apps, pulso_inspect_app, pulso_list_connections, pulso_list_destinations, pulso_list_files, pulso_list_alerts, pulso_analyze_traffic, pulso_block_app, pulso_restore_app, pulso_allow_alert_ip, pulso_set_capture_mode, pulso_update_risk_rules y pulso_check_update';
+  if (agent === 'chatgpt') {
+    return `Actúa como analista local de red y seguridad usando el servidor MCP de Pulso en este equipo.\n\nConexión MCP (stdio):\n- Comando: ${bin}\n- Argumentos: --mcp\n\nHerramientas disponibles: ${tools}.\n\nInstrucciones:\n1. Empieza con pulso_get_overview y pulso_analyze_traffic para detectar subidas inusuales, tráfico sin cifrar o destinos desconocidos.\n2. Inspecciona aplicaciones concretas con pulso_inspect_app antes de sugerir cambios.\n3. Pide mi confirmación antes de ejecutar acciones destructivas como pulso_block_app o modificar pulso_update_risk_rules.`;
+  }
+  if (agent === 'claude') {
+    return `Configura en Claude Desktop el servidor MCP local "pulso" (archivo claude_desktop_config.json):\n\n${mcpSnippet()}\n\nCuando te pida auditar mi red:\n- Usa pulso_get_overview, pulso_analyze_traffic y pulso_list_alerts para evaluar riesgos.\n- Detalla hallazgos por aplicación con pulso_inspect_app y pulso_list_connections.\n- Solicita confirmación explícita antes de usar pulso_block_app, pulso_restore_app o pulso_update_risk_rules.`;
+  }
+  return `Usa el servidor MCP local "pulso" en Antigravity para monitorizar el tráfico y los procesos de este equipo.\n\nRegistro MCP (mcp_config.json):\n${mcpSnippet()}\n\nFlujo recomendado:\n- Diagnóstico: pulso_get_overview + pulso_analyze_traffic + pulso_list_destinations.\n- Investigación profunda: pulso_inspect_app, pulso_list_files y pulso_check_update.\n- Respuesta segura: consulta pulso_list_alerts y confirma conmigo antes de aislar una app con pulso_block_app o editar reglas con pulso_update_risk_rules.`;
 }
 
 function preferences() {
@@ -647,9 +874,26 @@ function preferences() {
     <div class="inline space">${pill(settings.sensor || 'Sin sensor de red', 'direct')}${pill(settings.fileSensor || 'Sin sensor de archivos', 'ok')}${settings.pcap ? pill(settings.pcap, 'local') : ''}</div>
     ${data.issues.map(v => `<div class="rule"><small>${date(v.ts)}</small><p>${esc(v.note)}</p></div>`).join('') || '<p class="space">Sin incidencias recientes.</p>'}
   </section>
-  <section>${title('Servidor MCP (Asistentes de IA)', `<button type="button" id="copyMcp" data-copy="${esc(mcpJson)}">${icon('copy', 'sm')}Copiar configuración MCP</button>`)}
-    <p>Conecta asistentes compatibles con Model Context Protocol (Antigravity, Claude Desktop, Cursor) por <code>stdio</code> local para analizar métricas, ejecutar inspección DPI y tomar decisiones sobre aplicaciones.</p>
-    <pre class="hexDump space">${esc(mcpJson)}</pre>
+  <section>${title('Servidor MCP y Prompts para Agentes de IA', `<button type="button" id="copyMcp" data-copy="${esc(mcpJson)}">${icon('copy', 'sm')}Copiar JSON MCP</button>`)}
+    <p>Conecta tus asistentes por <code>stdio</code> local para analizar métricas, inspeccionar tráfico DPI y aislar aplicaciones de riesgo. Copia un prompt listo para cada asistente:</p>
+    <div class="mcpGrid">
+      <div class="mcpCard">
+        <div class="mcpCardHead"><span class="mcpBrand chatgpt">${brandIcons.chatgpt.svg}</span><div><h3>ChatGPT</h3><small>Desktop / MCP stdio</small></div></div>
+        <p>Prompt con ruta local, herramientas de análisis y reglas de confirmación.</p>
+        <button type="button" data-copy-prompt="chatgpt">${icon('copy', 'sm')}Copiar prompt</button>
+      </div>
+      <div class="mcpCard">
+        <div class="mcpCardHead"><span class="mcpBrand claude">${brandIcons.claude.svg}</span><div><h3>Claude</h3><small>Claude Desktop / Code</small></div></div>
+        <p>Incluye el bloque JSON para <code>claude_desktop_config.json</code> y flujo de auditoría.</p>
+        <button type="button" data-copy-prompt="claude">${icon('copy', 'sm')}Copiar prompt</button>
+      </div>
+      <div class="mcpCard">
+        <div class="mcpCardHead"><span class="mcpBrand antigravity">${brandIcons.antigravity.svg}</span><div><h3>Antigravity</h3><small>Agente local · MCP</small></div></div>
+        <p>Configuración para <code>mcp_config.json</code> y diagnóstico completo con DPI.</p>
+        <button type="button" class="primary" data-copy-prompt="antigravity">${icon('copy', 'sm')}Copiar prompt</button>
+      </div>
+    </div>
+    <details class="mcpCode"><summary>Ver configuración JSON (<code>stdio</code>)</summary><pre class="hexDump space">${esc(mcpJson)}</pre></details>
   </section>`;
 }
 
@@ -713,7 +957,7 @@ async function refresh() {
     }
     const appObj = (data.apps || []).find(a => a.id === app);
     $('#context').innerHTML = appObj
-      ? `${go('apps', 'Aplicaciones', 0, 'arrowLeft')} · ${esc(appObj.name)}`
+      ? `${go('apps', 'Aplicaciones', 0, 'chevronLeft')} · ${esc(appObj.name)}`
       : 'ESTE EQUIPO';
     $('#healthText').textContent = settings.sensor || 'Servicio conectado';
     const dot = $('#health .dot');
@@ -722,7 +966,7 @@ async function refresh() {
     const samples = data.samples || [];
     const latest = samples.find(s => s.ts === data.now) || samples[samples.length - 1];
     if (latest) {
-      $('#liveSpeed').innerHTML = `<span class="amtVal">${icon('arrowDown', 'xs')}${bytes(latest.rx)}/s</span><span>·</span><span class="amtVal">${icon('arrowUp', 'xs')}${bytes(latest.tx)}/s</span>`;
+      $('#liveSpeed').innerHTML = `<span class="amtVal blue">${icon('arrowDown', 'xs')}${bytes(latest.rx)}/s</span><span class="muted">·</span><span class="amtVal green">${icon('arrowUp', 'xs')}${bytes(latest.tx)}/s</span>`;
       $('#liveChip').hidden = false;
     } else {
       $('#liveChip').hidden = true;
@@ -735,6 +979,7 @@ async function refresh() {
     const positions = Array.from(main.querySelectorAll('.scroll'), n => n.scrollTop);
     main.innerHTML = ({ home, apps, map: mapView, analysis: analysisView, history, alerts, files, settings: preferences })[view]();
     main.querySelectorAll('.scroll').forEach((node, i) => node.scrollTop = positions[i] || 0);
+    hydrateAppIcons(data.apps || []);
   } catch (err) {
     if (seq !== revision) return;
     $('#healthText').textContent = 'Sin conexión';
@@ -812,6 +1057,14 @@ document.addEventListener('click', async e => {
       (data.files || []).map(f => [date(f.ts), f.name, f.pid, opNames[f.op] || f.op, f.path]));
     return;
   }
+  const promptBtn = e.target.closest('[data-copy-prompt]');
+  if (promptBtn) {
+    const agent = promptBtn.dataset.copyPrompt;
+    const names = { chatgpt: 'ChatGPT', claude: 'Claude', antigravity: 'Antigravity' };
+    try { await navigator.clipboard.writeText(mcpPrompt(agent)); toast(`Prompt para ${names[agent] || 'IA'} copiado`); }
+    catch { toast('No se pudo copiar'); }
+    return;
+  }
   if (e.target.id === 'copyPath' || e.target.id === 'copyMcp') {
     try { await navigator.clipboard.writeText(e.target.dataset.copy || ''); toast(e.target.id === 'copyMcp' ? 'Configuración MCP copiada' : 'Ruta copiada'); }
     catch { toast('No se pudo copiar'); }
@@ -826,6 +1079,7 @@ document.addEventListener('click', async e => {
     appFilter = afBtn.dataset.appfilter;
     for (const b of document.querySelectorAll('[data-appfilter]')) b.setAttribute('aria-pressed', String(b === afBtn));
     $('#appList').innerHTML = appTable('appsMain', filteredApps());
+    hydrateAppIcons(data.apps || []);
     return;
   }
 
@@ -871,6 +1125,7 @@ main.addEventListener('input', e => {
   if (e.target.id === 'search') {
     search = e.target.value;
     $('#appList').innerHTML = appTable('appsMain', filteredApps());
+    hydrateAppIcons(data.apps || []);
   }
 });
 
@@ -886,6 +1141,7 @@ main.addEventListener('change', async e => {
   if (e.target.id === 'appSort') {
     appSort = e.target.value;
     $('#appList').innerHTML = appTable('appsMain', filteredApps());
+    hydrateAppIcons(data.apps || []);
     return;
   }
   if (e.target.id === 'flowSearch') {
