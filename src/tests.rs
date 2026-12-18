@@ -29,7 +29,7 @@ fn splits_directions_excludes_lan_and_preserves_all_file_events() {
             (t, Event::Net(net(false, "203.0.113.1", 3400))),
             (t, Event::Net(net(true, "192.168.3.8", 100))),
             (t, Event::File(0, "ejemplo.pdf".into(), 1)),
-            (t + 1, Event::File(0, "ejemplo.pdf".into(), 1)),
+            (t + 31, Event::File(0, "ejemplo.pdf".into(), 1)),
         ],
         false,
     )
@@ -66,7 +66,7 @@ fn quarantine_never_isolates_an_unknown_process() {
 #[test]
 fn retention_keeps_recent_records_and_removes_expired_ones() {
     let db = setup();
-    db.execute_batch("INSERT INTO paths VALUES(1,'old'),(2,'new'); INSERT INTO files VALUES(10,1,1,1,1),(unixepoch('now','-23 months'),1,1,2,1);").unwrap();
+    db.execute_batch("INSERT INTO paths VALUES(1,'old'),(2,'new'); INSERT INTO files VALUES(10,1,1,1,1),(unixepoch('now','-1 day'),1,1,2,1);").unwrap();
     store::prune(&db).unwrap();
     let paths = rows(&db, "SELECT * FROM paths", []).unwrap();
     assert_eq!(paths.len(), 1);

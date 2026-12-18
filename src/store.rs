@@ -135,11 +135,16 @@ pub fn prune(db: &Connection) -> Result<()> {
     tx.execute("DELETE FROM daily WHERE day<?", [first.to_string()])?;
     tx.execute("DELETE FROM daily_country WHERE day<?", [first.to_string()])?;
     tx.execute("DELETE FROM exceptions WHERE until<=?", [now()])?;
-    let empty_files: i64 = tx
+    let file_span: i64 = tx
+        .query_row("SELECT coalesce(max(rowid) - min(rowid), 0) FROM files", [], |r| r.get(0))
+        .unwrap_or(0);
+    let has_files: i64 = tx
         .query_row("SELECT coalesce(max(rowid), 0) FROM files", [], |r| r.get(0))
         .unwrap_or(0);
-    if empty_files == 0 {
+    if has_files == 0 {
         tx.execute("DELETE FROM paths", [])?;
+    } else if file_span <= 10_000 {
+        tx.execute("DELETE FROM paths WHERE id NOT IN (SELECT file FROM files)", [])?;
     }
     tx.commit()?;
     Ok(())
