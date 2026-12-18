@@ -29,16 +29,17 @@ fn splits_directions_excludes_lan_and_preserves_all_file_events() {
             (t, Event::Net(net(false, "203.0.113.1", 3400))),
             (t, Event::Net(net(true, "192.168.3.8", 100))),
             (t, Event::File(0, "ejemplo.pdf".into(), 1)),
-            (t, Event::File(0, "ejemplo.pdf".into(), 1)),
+            (t + 1, Event::File(0, "ejemplo.pdf".into(), 1)),
         ],
         false,
     )
     .unwrap();
-    let r = store::report(&db, &json!({"period":"all","view":"files"})).unwrap();
+    let r = store::report(&db, &json!({"period":"all"})).unwrap();
     assert_eq!(r["months"][0]["rx"], 3400);
     assert_eq!(r["months"][0]["tx"], 800);
     assert_eq!(r["routes"].as_array().unwrap().len(), 2);
-    assert_eq!(r["files"].as_array().unwrap().len(), 2);
+    let rf = store::report(&db, &json!({"period":"all","view":"files"})).unwrap();
+    assert_eq!(rf["files"].as_array().unwrap().len(), 2);
 }
 #[test]
 fn quarantine_never_isolates_an_unknown_process() {
