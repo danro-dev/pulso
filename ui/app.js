@@ -76,6 +76,9 @@ const I18N = {
     blockedCount: '{n} blocked',
     activeRules: '{n} active rules',
     liveTraffic: 'Live traffic',
+    liveAvg: '60 s average',
+    liveTotal: '60 s total',
+    liveNow: 'Now',
     globalDest: 'Global destinations',
     viewMap: 'View map',
     noGeoYet: 'No geolocated destinations yet.',
@@ -350,6 +353,9 @@ const I18N = {
     blockedCount: '{n} bloqueada(s)',
     activeRules: '{n} reglas activas',
     liveTraffic: 'Tráfico en vivo',
+    liveAvg: 'Promedio 60 s',
+    liveTotal: 'Total 60 s',
+    liveNow: 'Ahora',
     globalDest: 'Destinos globales',
     viewMap: 'Ver mapa',
     noGeoYet: 'Aún no hay destinos geolocalizados.',
@@ -1002,17 +1008,31 @@ function speed() {
     const s = byTime[ts] || { rx: 0, tx: 0 };
     return { i, ts, rx: s.rx || 0, tx: s.tx || 0 };
   });
+  const totalRx = pts.reduce((a, p) => a + p.rx, 0);
+  const totalTx = pts.reduce((a, p) => a + p.tx, 0);
+  const avgRx = Math.round(totalRx / pts.length);
+  const avgTx = Math.round(totalTx / pts.length);
+  const nowPt = pts[pts.length - 1] || { rx: 0, tx: 0 };
   const path = k => pts.map((p, i) => `${i ? 'L' : 'M'}${i},${(96 - 88 * p[k] / max).toFixed(2)}`).join(' ');
   return `<div class="chartWrap" data-chart="speed">
     <svg viewBox="0 0 59 100" preserveAspectRatio="none" class="chart" role="img" aria-label="${t('liveTraffic')}">
-      <defs><linearGradient id="fillRx" x2="0" y2="1"><stop stop-color="var(--blue)" stop-opacity=".28"/><stop offset="1" stop-color="var(--blue)" stop-opacity="0"/></linearGradient></defs>
+      <defs>
+        <linearGradient id="fillRx" x2="0" y2="1"><stop stop-color="var(--blue)" stop-opacity=".28"/><stop offset="1" stop-color="var(--blue)" stop-opacity="0"/></linearGradient>
+        <linearGradient id="fillTx" x2="0" y2="1"><stop stop-color="var(--green)" stop-opacity=".18"/><stop offset="1" stop-color="var(--green)" stop-opacity="0"/></linearGradient>
+      </defs>
       <path d="M0 8H59M0 38H59M0 68H59M0 96H59" stroke="var(--line)" stroke-dasharray="3 4"/>
       <path d="${path('rx')}L59 100H0Z" fill="url(#fillRx)"/>
+      <path d="${path('tx')}L59 100H0Z" fill="url(#fillTx)"/>
       <path d="${path('rx')}" stroke="var(--blue)" stroke-width="2" fill="none"/>
       <path d="${path('tx')}" stroke="var(--green)" stroke-width="2" fill="none"/>
-      <line class="crosshair" x1="0" y1="0" x2="0" y2="100" stroke="var(--mut)" stroke-width=".6" stroke-dasharray="2 2" visibility="hidden"/>
+      <line class="crosshair" x1="0" y1="0" x2="0" y2="100" stroke="var(--mut)" stroke-width="1.2" stroke-dasharray="4 4" visibility="hidden"/>
     </svg>
     ${row(`<small>${t('ago60')}</small>`, `<small>${t('peak', { v: bytes(max === 1 ? 0 : max) })}</small>`)}
+  </div>
+  <div class="liveStats">
+    <div class="liveStat"><small>${t('liveAvg')}</small><div class="liveStatVals"><span class="amtVal blue">${icon('arrowDown', 'xs')}${bytes(avgRx)}/s</span><span class="amtVal green">${icon('arrowUp', 'xs')}${bytes(avgTx)}/s</span></div></div>
+    <div class="liveStat"><small>${t('liveTotal')}</small><div class="liveStatVals"><span class="amtVal blue">${icon('arrowDown', 'xs')}${bytes(totalRx)}</span><span class="amtVal green">${icon('arrowUp', 'xs')}${bytes(totalTx)}</span></div></div>
+    <div class="liveStat"><small>${t('liveNow')}</small><div class="liveStatVals"><span class="amtVal blue">${icon('arrowDown', 'xs')}${bytes(nowPt.rx)}/s</span><span class="amtVal green">${icon('arrowUp', 'xs')}${bytes(nowPt.tx)}/s</span></div></div>
   </div>`;
 }
 
@@ -1127,7 +1147,7 @@ function home() {
     <div class="kpi"><div class="kpiHead"><small>${t('protection')}</small><span class="kpiIcon ${blockedN ? 'warn' : 'green'}">${icon(blockedN ? 'shieldAlert' : 'shieldCheck')}</span></div><div class="kpiValue ${blockedN ? 'warn' : 'green'}">${blockedN ? t('blockedCount', { n: blockedN }) : t('noBlocks')}</div><small>${t('activeRules', { n: Number(settings.riskCount || 0).toLocaleString(locale()) })}</small></div>
   </div>
   <div class="grid">
-    <section>${title(t('liveTraffic'), `<div class="inline">${pill(t('download'), 'direct', 'arrowDown')}${pill(t('upload'), 'ok', 'arrowUp')}<span class="tag">60 s</span></div>`)}
+    <section class="liveCard">${title(t('liveTraffic'), `<div class="inline">${pill(t('download'), 'direct', 'arrowDown')}${pill(t('upload'), 'ok', 'arrowUp')}<span class="tag">60 s</span></div>`)}
       ${speed()}</section>
     <section>${title(t('globalDest'), go('map', t('viewMap'), 0, 'chevronRight', true))}${world()}
       ${list.length ? list.slice(0, 4).map(c => `<div class="between" style="margin-top:8px"><div class="inline" style="gap:8px"><span class="ccBadge">${esc(c.country || '—')}</span><div><b>${esc(country(c.country))}</b><div class="miniBar"><i style="width:${Math.max(4, 100 * total(c) / maxC)}%"></i></div></div></div>${amounts(c)}</div>`).join('') : `<p>${t('noGeoYet')}</p>`}
@@ -1428,7 +1448,7 @@ function mcpPrompt(agent) {
 function preferences() {
   const check = (id, text) => `<label class="switch"><span>${text}</span><input type="checkbox" name="${id}" ${settings[id] !== '0' ? 'checked' : ''}></label>`;
   const mcpJson = mcpSnippet();
-  const ver = esc(data.version || '0.2.0');
+  const ver = esc(data.version || '0.2.1');
   const com = esc(data.commit || 'dev');
   const logoSvg = $('.logo svg')?.outerHTML || '';
   return `<section class="aboutCard">
@@ -1604,7 +1624,7 @@ function renderPayload(payload, view, app) {
   $('#banner').innerHTML = (settings.platform === 'android' && settings.needsUsagePerm === '1')
     ? `<div class="note between"><span>${t('androidPermBanner')}</span><button type="button" class="primary" data-android-cmd="open_usage_settings">${t('grantPerm')}</button></div>`
     : settings.updateAvailable === '1'
-      ? `<div class="note between"><span>${t('updateBanner', { v: esc(settings.updateLatestVersion || data.version || '0.2.0'), c: esc(settings.updateLatestCommit || ''), n: settings.updateNotes ? ' · ' + esc(settings.updateNotes) : '' })}</span><button type="button" class="primary" data-apply-update="1">${icon('download')}${t('updateNowBtn')}</button></div>`
+      ? `<div class="note between"><span>${t('updateBanner', { v: esc(settings.updateLatestVersion || data.version || '0.2.1'), c: esc(settings.updateLatestCommit || ''), n: settings.updateNotes ? ' · ' + esc(settings.updateNotes) : '' })}</span><button type="button" class="primary" data-apply-update="1">${icon('download')}${t('updateNowBtn')}</button></div>`
       : (incomplete || data.issues?.[0]?.ts > data.now - 300
         ? `<div class="note between"><span>${esc(data.issues?.[0]?.note || t('startingMonitor'))}</span>${go('settings', t('details'))}</div>`
         : '');

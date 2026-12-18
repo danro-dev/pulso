@@ -7,7 +7,7 @@
 **Local per-application network monitor, DPI inspector &amp; firewall for Windows, Linux &amp; Android.**
 
 [![Build & Release](https://github.com/danro-dev/pulso/actions/workflows/build.yml/badge.svg)](https://github.com/danro-dev/pulso/actions/workflows/build.yml)
-![Version](https://img.shields.io/badge/Version-v0.2.0-2F7BF6)
+![Version](https://img.shields.io/badge/Version-v0.2.1-2F7BF6)
 ![Rust](https://img.shields.io/badge/Rust-2021-orange?logo=rust)
 ![Tauri](https://img.shields.io/badge/Tauri-2.0-24C8DB?logo=tauri)
 ![Platforms](https://img.shields.io/badge/Platforms-Windows%20x64%20%7C%20Linux%20amd64%20%7C%20Android-blue)

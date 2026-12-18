@@ -75,7 +75,7 @@ analysis = dict(
     ],
 )
 fixture = dict(
-    version='0.2.0',
+    version='0.2.1',
     commit='43909d5',
     apps=apps,
     interfaces=[dict(name='wg0', route='VPN', rx=6900000000, tx=1560000000)],
@@ -90,9 +90,9 @@ fixture = dict(
         dict(key='started', value=str(now - 3600)),
         dict(key='autoUpdate', value='1'),
         dict(key='updateAvailable', value='1'),
-        dict(key='updateLatestVersion', value='0.2.0'),
+        dict(key='updateLatestVersion', value='0.2.1'),
         dict(key='updateLatestCommit', value='abc1234'),
-        dict(key='updateStatus', value='Available: v0.2.0 (abc1234)'),
+        dict(key='updateStatus', value='Available: v0.2.1 (abc1234)'),
         dict(key='updateChecked', value=str(now - 120)),
     ],
     issues=[],
@@ -258,7 +258,7 @@ with sync_playwright() as pw:
         assert page.evaluate('document.body.scrollWidth<=innerWidth'), 'Horizontal overflow detected'
 
         android_fixture = dict(
-            version='0.2.0',
+            version='0.2.1',
             commit='c50e9b3',
             blocked_count=0,
             apps=[
