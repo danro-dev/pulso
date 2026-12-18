@@ -272,7 +272,7 @@ fn mcp_serve_io_handles_protocol_and_tools() {
     assert_eq!(lines[0]["id"], 1);
     assert_eq!(lines[0]["result"]["serverInfo"]["name"], "pulso");
     assert_eq!(lines[1]["id"], 2);
-    assert_eq!(lines[2]["result"]["tools"].as_array().unwrap().len(), 14);
+    assert_eq!(lines[2]["result"]["tools"].as_array().unwrap().len(), 15);
     assert_eq!(lines[3]["result"]["isError"], false);
     assert_eq!(lines[4]["result"]["isError"], false);
     assert_eq!(lines[5]["result"]["isError"], false);
@@ -281,4 +281,90 @@ fn mcp_serve_io_handles_protocol_and_tools() {
     let recorded = calls.borrow();
     assert!(recorded.iter().any(|c| c["cmd"] == "block" && c["reason"] == "Tráfico anómalo"));
     assert!(recorded.iter().any(|c| c["cmd"] == "settings" && c["years"] == 5 && c["custom"] == "203.0.113.0/24"));
+}
+fn wrap_ipv4(proto: u8, sport: u16, dport: u16, payload: &[u8]) -> Vec<u8> {
+    let l4_len = if proto == 6 { 20 } else { 8 } + payload.len();
+    let tot_len = (20 + l4_len) as u16;
+    let mut pkt = vec![
+        0x45, 0x00, (tot_len >> 8) as u8, tot_len as u8,
+        0x00, 0x01, 0x40, 0x00, 64, proto, 0x00, 0x00,
+        192, 168, 1, 10, 203, 0, 113, 50,
+    ];
+    if proto == 6 {
+        pkt.extend_from_slice(&sport.to_be_bytes());
+        pkt.extend_from_slice(&dport.to_be_bytes());
+        pkt.extend_from_slice(&[0; 8]);
+        pkt.extend_from_slice(&[0x50, 0x18, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00]);
+    } else {
+        pkt.extend_from_slice(&sport.to_be_bytes());
+        pkt.extend_from_slice(&dport.to_be_bytes());
+        pkt.extend_from_slice(&(l4_len as u16).to_be_bytes());
+        pkt.extend_from_slice(&[0x00, 0x00]);
+    }
+    pkt.extend_from_slice(payload);
+    pkt
+}
+#[test]
+fn inspect_dissects_tls_sni_dns_and_http() {
+    let http_pkt = wrap_ipv4(6, 51234, 80, b"GET /index.html HTTP/1.1\r\nHost: ejemplo.org\r\n\r\n");
+    let http_info = inspect::dissect(&http_pkt);
+    assert_eq!(http_info.l7, "HTTP");
+    assert_eq!(http_info.host, "ejemplo.org");
+
+    let dns_payload: &[u8] = &[
+        0x12, 0x34, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        3, b'a', b'p', b'i', 7, b'e', b'x', b'a', b'm', b'p', b'l', b'e', 3, b'c', b'o', b'm', 0,
+        0x00, 0x01, 0x00, 0x01,
+    ];
+    let dns_pkt = wrap_ipv4(17, 54321, 53, dns_payload);
+    let dns_info = inspect::dissect(&dns_pkt);
+    assert_eq!(dns_info.l7, "DNS");
+    assert_eq!(dns_info.host, "api.example.com");
+
+    let sni_name = b"secure.example.net";
+    let sni_len = sni_name.len();
+    let mut ext = Vec::new();
+    ext.extend_from_slice(&0u16.to_be_bytes());
+    ext.extend_from_slice(&((sni_len + 5) as u16).to_be_bytes());
+    ext.extend_from_slice(&((sni_len + 3) as u16).to_be_bytes());
+    ext.push(0);
+    ext.extend_from_slice(&(sni_len as u16).to_be_bytes());
+    ext.extend_from_slice(sni_name);
+    let mut ch = vec![0x03, 0x03];
+    ch.extend_from_slice(&[0u8; 32]);
+    ch.push(0);
+    ch.extend_from_slice(&[0x00, 0x02, 0x13, 0x01, 0x01, 0x00]);
+    ch.extend_from_slice(&(ext.len() as u16).to_be_bytes());
+    ch.extend_from_slice(&ext);
+    let mut hs = vec![0x01];
+    let ch_len = ch.len();
+    hs.extend_from_slice(&[(ch_len >> 16) as u8, (ch_len >> 8) as u8, ch_len as u8]);
+    hs.extend_from_slice(&ch);
+    let mut tls = vec![0x16, 0x03, 0x01];
+    tls.extend_from_slice(&(hs.len() as u16).to_be_bytes());
+    tls.extend_from_slice(&hs);
+    let tls_pkt = wrap_ipv4(6, 55000, 443, &tls);
+    let tls_info = inspect::dissect(&tls_pkt);
+    assert_eq!(tls_info.l7, "TLS");
+    assert_eq!(tls_info.host, "secure.example.net");
+}
+#[test]
+fn analytics_detects_upload_ratio_and_cleartext() {
+    let db = setup();
+    put(&db, "online", "0").unwrap();
+    let mut e = engine::Engine::default();
+    let t = now();
+    let mut http_net = net(true, "203.0.113.10", 3_000_000);
+    http_net.port = 80;
+    let mut rx_net = net(false, "203.0.113.10", 100_000);
+    rx_net.port = 80;
+    e.step(&db, vec![(t, Event::Net(http_net)), (t, Event::Net(rx_net))], false)
+        .unwrap();
+    let r = store::report(&db, &json!({"period":"all","view":"analysis"})).unwrap();
+    let a = &r["analysis"];
+    assert!(a["summary"]["cleartext_bytes"].as_i64().unwrap() > 0);
+    let findings = a["findings"].as_array().unwrap();
+    assert!(findings.iter().any(|f| f["kind"] == "upload_ratio"));
+    assert!(findings.iter().any(|f| f["kind"] == "cleartext"));
+    assert!(a["app_scores"][0]["risk_score"].as_i64().unwrap() >= 45);
 }

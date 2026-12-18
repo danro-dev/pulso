@@ -29,6 +29,50 @@ sample = dict(
     ts=now, ip='203.0.113.42', name='Nube', app=3, pid=4812,
     service='Sincronización', port=443, proto='TCP', route='VPN',
     country='DE', rx=13000, tx=82000, local='192.168.0.40', src=55672,
+    service_label='HTTPS',
+)
+analysis = dict(
+    summary=dict(
+        findings_count=2,
+        cleartext_bytes=1240000,
+        cleartext_pct=1.4,
+        unique_ips=38,
+        unique_ports=12,
+        decoded_count=2,
+    ),
+    protocols=[
+        dict(proto='TCP', rx=7200000000, tx=1550000000, total=8750000000, flows=420, share_pct=74.3),
+        dict(proto='UDP', rx=2800000000, tx=190000000, total=2990000000, flows=180, share_pct=25.4),
+        dict(proto='ICMP', rx=30000000, tx=10000000, total=40000000, flows=15, share_pct=0.3),
+    ],
+    top_ports=[
+        dict(port=443, proto='TCP', service='HTTPS', cleartext=False, rx=6900000000, tx=1450000000, total=8350000000, flows=390),
+        dict(port=443, proto='UDP', service='QUIC/HTTP3', cleartext=False, rx=2750000000, tx=180000000, total=2930000000, flows=170),
+        dict(port=80, proto='TCP', service='HTTP', cleartext=True, rx=1040000, tx=200000, total=1240000, flows=14),
+    ],
+    findings=[
+        dict(
+            severity='medium', kind='upload_ratio', app_id=3, app_name='Nube',
+            title='Subida muy superior a la descarga',
+            detail='Nube mantiene una proporción elevada de subida frente a descarga en este período.',
+            metric='45% subida',
+        ),
+        dict(
+            severity='medium', kind='cleartext', app_id=4, app_name='Correo',
+            title='Tráfico sin cifrar detectado',
+            detail='Correo usó el puerto 80/TCP (HTTP) en texto plano.',
+            metric='1,24 MB',
+        ),
+    ],
+    app_scores=[
+        dict(id=3, name='Nube', path='/demo/Nube', blocked=1, can_isolate=True, rx=1600000000, tx=1300000000, total=2900000000, tx_ratio_pct=45, unique_ips=18, unique_ports=5, unique_countries=3, cleartext_bytes=0, alerts_count=1, risk_score=60, level='Alto', signals=['1 alertas de riesgo']),
+        dict(id=4, name='Correo', path='/demo/Correo', blocked=0, can_isolate=True, rx=330000000, tx=48000000, total=378000000, tx_ratio_pct=13, unique_ips=9, unique_ports=4, unique_countries=2, cleartext_bytes=1240000, alerts_count=0, risk_score=20, level='Bajo', signals=['Tráfico sin cifrar']),
+    ],
+    top_endpoints=[],
+    decoded_hosts=[
+        dict(ts=now, app=3, app_name='Nube', ip='203.0.113.42', l4='TCP', l7='TLS', host='sync.ejemplo.net', flags='PSH ACK', summary='TLS ClientHello (Tls13) · SNI sync.ejemplo.net · ALPN h2'),
+        dict(ts=now - 12, app=1, app_name='Navegador', ip='1.1.1.1', l4='UDP', l7='DNS', host='api.ejemplo.org', flags='', summary='DNS Consulta A · api.ejemplo.org'),
+    ],
 )
 fixture = dict(
     apps=apps,
@@ -47,7 +91,12 @@ fixture = dict(
     disk=410000000,
     now=now,
     flows=[sample],
-    packets=[dict(ts=now, ip='203.0.113.42', bytes=64, preview='450000401a2b40004006b1e6c0a80028cb00712ad96801bb')],
+    packets=[dict(
+        ts=now, ip='203.0.113.42', bytes=64,
+        preview='450000401a2b40004006b1e6c0a80028cb00712ad96801bb',
+        l4='TCP', flags='PSH ACK', l7='TLS', host='sync.ejemplo.net',
+        summary='TLS ClientHello · SNI sync.ejemplo.net',
+    )],
     files=[dict(ts=now, op=1, app=3, name='Nube', pid=4812, path='ejemplo/<img onerror=alert(1)>.pdf')],
     alerts=[dict(sample, id=15, action='Bloqueo simulado', blocked=1, path='/demo/Nube', source='Lista de prueba', bytes=0, until=0)],
     countries=[dict(country=c, rx=n * 10000000, tx=n * 340000) for c, n in [('US', 500), ('DE', 320), ('BR', 150), ('JP', 31)]],
@@ -60,6 +109,7 @@ fixture = dict(
         )
         for i in range(60)
     ],
+    analysis=analysis,
 )
 
 with sync_playwright() as pw:
@@ -87,12 +137,19 @@ with sync_playwright() as pw:
             page.set_viewport_size(dict(width=1280, height=860))
             page.screenshot(path=str(docs / 'preview-light.png'))
             page.click('#theme')
+            page.wait_for_timeout(260)
             page.screenshot(path=str(docs / 'preview-dark.png'))
             page.click('#nav [data-view="map"]')
             page.wait_for_selector('svg.map.large')
             page.locator('svg.map [data-country="DE"]').click()
+            page.wait_for_timeout(120)
             page.screenshot(path=str(docs / 'destinations.png'))
+            page.click('#nav [data-view="analysis"]')
+            page.wait_for_selector('.donutSvg')
+            page.wait_for_timeout(120)
+            page.screenshot(path=str(docs / 'analysis.png'))
             page.click('#theme')
+            page.wait_for_timeout(220)
             page.click('#nav [data-view="home"]')
             page.set_viewport_size(dict(width=1240, height=890))
             page.wait_for_selector('.chart')
@@ -101,13 +158,12 @@ with sync_playwright() as pw:
         page.click('#period [data-period="today"]')
         page.screenshot(path=str(root / 'target' / 'preview.png'))
 
-        for view in ['apps', 'map', 'history', 'alerts', 'files', 'settings', 'home']:
+        for view in ['apps', 'map', 'analysis', 'history', 'alerts', 'files', 'settings', 'home']:
             page.click('#nav [data-view="' + view + '"]')
             page.wait_for_selector('#content section')
             if view == 'apps':
-                page.fill('#search', 'Nube')
-                page.select_option('#appSort', 'rx')
-                page.click('[data-appfilter="vpn"]')
+                page.fill('table[data-smart-table="appsMain"] [data-col-filter="name"]', 'Nube')
+                page.click('table[data-smart-table="appsMain"] [data-sort-col="rx"]')
                 page.screenshot(path=str(root / 'target' / 'apps.png'))
                 page.click('[data-app="3"]')
                 page.wait_for_selector('#capture')
@@ -119,6 +175,9 @@ with sync_playwright() as pw:
             if view == 'map':
                 page.locator('svg.map [data-country="DE"]').click()
                 page.screenshot(path=str(root / 'target' / 'map.png'))
+            if view == 'analysis':
+                page.wait_for_selector('.donutSvg')
+                page.screenshot(path=str(root / 'target' / 'analysis.png'))
             if view == 'history':
                 assert page.locator('#period').is_hidden()
                 page.wait_for_selector('.barChart')
@@ -142,11 +201,13 @@ with sync_playwright() as pw:
         calls = page.evaluate('window.calls')
         assert any(c.get('period') == 'week' for c in calls), calls
         assert any(c.get('filter') == 'DE' for c in calls), calls
+        assert any(c.get('view') == 'analysis' for c in calls), calls
         assert any(c.get('op') == 1 for c in calls), calls
         assert any(c.get('cmd') == 'refresh' for c in calls), calls
         assert any(c.get('cmd') == 'settings' for c in calls), calls
 
         page.click('#theme')
+        page.wait_for_timeout(240)
         page.set_viewport_size(dict(width=780, height=620))
         page.screenshot(path=str(root / 'target' / 'narrow.png'))
         assert not errors, errors

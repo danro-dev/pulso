@@ -339,6 +339,15 @@ where
             }))?;
             Ok(json!({ "months": r["months"] }))
         }
+        "pulso_analyze_traffic" => {
+            let r = call(json!({
+                "cmd": "report",
+                "view": "analysis",
+                "period": period(args),
+                "app": args["app_id"].as_i64().unwrap_or(0)
+            }))?;
+            Ok(r["analysis"].clone())
+        }
         "pulso_get_settings" => {
             let r = call(json!({"cmd": "report", "view": "settings"}))?;
             Ok(json!({
@@ -426,6 +435,7 @@ fn tool_exists(name: &str) -> bool {
             | "pulso_list_files"
             | "pulso_list_alerts"
             | "pulso_get_history"
+            | "pulso_analyze_traffic"
             | "pulso_get_settings"
             | "pulso_block_app"
             | "pulso_restore_app"
@@ -535,6 +545,18 @@ fn tool_definitions() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": { "app_id": { "type": "integer" } }
+            },
+            "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true }
+        },
+        {
+            "name": "pulso_analyze_traffic",
+            "description": "Ejecuta análisis avanzado de tráfico y DPI: anomalías (subida dominante, tráfico sin cifrar, dispersión de IPs/puertos, beacons), matriz de riesgo por aplicación (0-100), puertos/servicios, protocolos y hostnames TLS SNI/DNS/HTTP decodificados.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "period": period_prop,
+                    "app_id": { "type": "integer" }
+                }
             },
             "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true }
         },

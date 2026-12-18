@@ -38,6 +38,9 @@ flate2="1"
 network-interface="2"
 sysinfo={version="0.37",default-features=false,features=["system","network"]}
 crossbeam-channel="0.5"
+etherparse="0.21"
+tls-parser="0.12"
+simple-dns="0.13"
 
 [target.'cfg(windows)'.dependencies]
 ferrisetw="1.2"

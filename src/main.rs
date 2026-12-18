@@ -18,7 +18,9 @@ use std::{
 };
 use store::{get, put, rows};
 use sysinfo::{Networks, Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+mod analytics;
 mod engine;
+mod inspect;
 mod intel;
 mod mcp;
 #[cfg(windows)]

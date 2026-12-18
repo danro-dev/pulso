@@ -129,7 +129,19 @@ pub fn report(db: &Connection, req: &Value) -> Result<Value> {
         let filter = req["filter"].as_str().unwrap_or("");
         let route = req["route"].as_str().unwrap_or("");
         let q = req["q"].as_str().unwrap_or("");
-        result["flows"]=json!(rows(db,"SELECT f.*,a.name FROM flows f JOIN apps a ON a.id=f.app WHERE ts>=?1 AND (?2=0 OR app=?2) AND (?3='' OR country=?3) AND (?5='' OR f.route=?5) AND (?6='' OR instr(lower(f.ip),lower(?6))>0 OR instr(lower(a.name),lower(?6))>0 OR instr(lower(f.proto),lower(?6))>0 OR cast(f.port as text)=?6) ORDER BY f.ts DESC,f.rowid DESC LIMIT 80 OFFSET ?4",params![day,id,filter,offset,route,q])?);
+        let mut flows = rows(db,"SELECT f.*,a.name FROM flows f JOIN apps a ON a.id=f.app WHERE ts>=?1 AND (?2=0 OR app=?2) AND (?3='' OR country=?3) AND (?5='' OR f.route=?5) AND (?6='' OR instr(lower(f.ip),lower(?6))>0 OR instr(lower(a.name),lower(?6))>0 OR instr(lower(f.proto),lower(?6))>0 OR cast(f.port as text)=?6) ORDER BY f.ts DESC,f.rowid DESC LIMIT 80 OFFSET ?4",params![day,id,filter,offset,route,q])?;
+        for f in &mut flows {
+            let port = f["port"].as_u64().unwrap_or(0) as u16;
+            let proto = f["proto"].as_str().unwrap_or("");
+            let (svc, _) = crate::inspect::service_for_port(proto, port);
+            if let Some(m) = f.as_object_mut() {
+                m.insert("service_label".into(), json!(svc));
+            }
+        }
+        result["flows"] = json!(flows);
+    }
+    if view == "analysis" {
+        result["analysis"] = crate::analytics::analyze(db, day, id)?;
     }
     if view == "files" || id > 0 {
         let path = req["path"].as_str().unwrap_or("");
@@ -137,7 +149,34 @@ pub fn report(db: &Connection, req: &Value) -> Result<Value> {
         result["files"]=json!(rows(db,"SELECT f.ts,f.pid,f.op,p.path,a.name,f.app FROM files f JOIN paths p ON p.id=f.file JOIN apps a ON a.id=f.app WHERE ts>=?1 AND (?2=0 OR app=?2) AND (?3='' OR instr(lower(p.path),lower(?3))>0) AND (?5=-1 OR f.op=?5) ORDER BY f.ts DESC,f.rowid DESC LIMIT 80 OFFSET ?4",params![day,id,path,offset,op])?);
     }
     if id > 0 {
-        result["packets"]=json!(rows(db,"SELECT ts,ip,length(data) bytes,hex(substr(data,1,96)) preview FROM captures WHERE app=? ORDER BY rowid DESC LIMIT 32",[id])?);
+        let mut stmt = db.prepare_cached("SELECT ts,ip,length(data),substr(data,1,1500) FROM captures WHERE app=? ORDER BY rowid DESC LIMIT 32")?;
+        let packets: Vec<Value> = stmt
+            .query_map([id], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, Vec<u8>>(3)?,
+                ))
+            })?
+            .filter_map(Result::ok)
+            .map(|(ts, ip, bytes, data)| {
+                let info = crate::inspect::dissect(&data);
+                let preview = hex::encode(&data[..data.len().min(96)]).to_ascii_uppercase();
+                json!({
+                    "ts": ts,
+                    "ip": ip,
+                    "bytes": bytes,
+                    "preview": preview,
+                    "l4": info.l4,
+                    "flags": info.flags,
+                    "l7": info.l7,
+                    "host": info.host,
+                    "summary": info.summary
+                })
+            })
+            .collect();
+        result["packets"] = json!(packets);
     }
     Ok(result)
 }

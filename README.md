@@ -34,6 +34,7 @@
 | **Mapa mundial sin telemetría** | Geolocalización local con **DB-IP Country Lite** (`country.mmdb`) sobre **Natural Earth** 1:110m con burbujas clicables por país. |
 | **Cuarentena experimental** | Detección local contra **Spamhaus DROP** (IPv4/IPv6) y listas CIDR propias, aislamiento por ejecutable y excepciones de 15 minutos. |
 | **Actividad de archivos** | Registro de aperturas, lecturas, escrituras y cierres con **ETW FileIo** (Windows) y **fanotify** (Linux), con búsqueda por ruta y filtro de acción. |
+| **Análisis avanzado (DPI)** | Disección de paquetes con `etherparse`, `tls-parser` y `simple-dns` (TLS SNI, DNS, HTTP), matriz de riesgo (0–100) y detección de anomalías/tráfico sin cifrar. |
 | **Historial y captura selectiva** | Base **SQLite (WAL)** local con retención configurable (1–100 años, 2 por defecto) y volcado hex + ASCII por aplicación (`Npcap` en Windows, `eBPF` en Linux). |
 
 <div align="center">
@@ -171,7 +172,7 @@ Pulso incluye un servidor **Model Context Protocol (MCP)** por `stdio` (`JSON-RP
 
 | Categoría | Herramientas |
 | --- | --- |
-| **Análisis** | `pulso_get_overview`, `pulso_list_apps`, `pulso_inspect_app`, `pulso_list_connections`, `pulso_list_destinations`, `pulso_list_files`, `pulso_list_alerts`, `pulso_get_history`, `pulso_get_settings` |
+| **Análisis** | `pulso_get_overview`, `pulso_list_apps`, `pulso_inspect_app`, `pulso_list_connections`, `pulso_list_destinations`, `pulso_list_files`, `pulso_list_alerts`, `pulso_get_history`, `pulso_analyze_traffic`, `pulso_get_settings` |
 | **Decisiones** | `pulso_block_app`, `pulso_restore_app`, `pulso_allow_alert_ip`, `pulso_set_capture_mode`, `pulso_update_risk_rules` |
 
 </details>
