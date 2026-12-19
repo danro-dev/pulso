@@ -3,6 +3,11 @@ use chrono::{Datelike, Months};
 use ipnet::IpNet;
 use std::sync::atomic::AtomicBool;
 static FETCHING: AtomicBool = AtomicBool::new(false);
+static NEEDS_RETRY: AtomicBool = AtomicBool::new(false);
+
+pub fn needs_retry() -> bool {
+    NEEDS_RETRY.load(Ordering::Relaxed)
+}
 pub fn parse(input: &str) -> Result<IpNet> {
     let n: IpNet = if let Ok(addr) = input.parse::<IpAddr>() {
         addr.into()
@@ -85,6 +90,7 @@ pub fn update(bus: Bus, force: bool) {
         return;
     }
     thread::spawn(move || {
+        let mut had_error = false;
         for (name, interval, action) in [
             ("drop", 86400, download_drop as fn() -> Result<()>),
             ("geo", 86400 * 28, download_geo as fn() -> Result<()>),
@@ -99,18 +105,19 @@ pub fn update(bus: Bus, force: bool) {
             {
                 continue;
             }
-            if name == "drop" {
-                let _ = fs::write(&stamp, b"");
-            }
             match action() {
                 Ok(()) => {
                     let _ = fs::write(&stamp, b"");
                     bus.send(Event::Status(name, now().to_string()));
                     bus.send(Event::Refresh);
                 }
-                Err(e) => bus.issue(format!("Actualización {name}: {e}")),
+                Err(e) => {
+                    had_error = true;
+                    bus.issue(format!("Actualización {name}: {e}"));
+                }
             }
         }
+        NEEDS_RETRY.store(had_error, Ordering::Relaxed);
         FETCHING.store(false, Ordering::Release);
     });
 }

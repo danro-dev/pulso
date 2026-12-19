@@ -20,16 +20,27 @@ if ($Uninstall) {
  return
 }
 $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$userSids = New-Object System.Collections.Generic.HashSet[string]
 if (Test-Path -LiteralPath $state) {
  $item = Get-Item -LiteralPath $state -Force
  if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {throw 'Unexpected reparse point in data path'}
- $owner = [System.IO.Directory]::GetAccessControl($state).GetOwner([System.Security.Principal.SecurityIdentifier]).Value
+ $curAcl = [System.IO.Directory]::GetAccessControl($state)
+ $owner = $curAcl.GetOwner([System.Security.Principal.SecurityIdentifier]).Value
  if ($owner -notin @('S-1-5-32-544','S-1-5-18')) {throw 'Untrusted data directory'}
+ foreach ($rule in $curAcl.GetAccessRules($true, $false, [System.Security.Principal.SecurityIdentifier])) {
+  if ($rule.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Allow) {
+   $sid = $rule.IdentityReference.Value
+   if ($sid -notin @('S-1-5-18','S-1-5-32-544')) { [void]$userSids.Add($sid) }
+  }
+ }
 } else {
  New-Item -ItemType Directory -Path $state -ErrorAction Stop | Out-Null
 }
+if ($me -notin @('S-1-5-18','S-1-5-32-544')) { [void]$userSids.Add($me) }
+if ($userSids.Count -eq 0) { [void]$userSids.Add('BU') }
+$sddl = 'O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)' + (($userSids | ForEach-Object { "(A;OICI;0x1200a9;;;$_)" }) -join '')
 $acl = New-Object System.Security.AccessControl.DirectorySecurity
-$acl.SetSecurityDescriptorSddlForm("O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;$me)")
+$acl.SetSecurityDescriptorSddlForm($sddl)
 [System.IO.Directory]::SetAccessControl($state, $acl)
 $act = New-ScheduledTaskAction -Execute "$dir\pulso-agent.exe" -Argument '--agent' -WorkingDirectory $dir
 $trigger = New-ScheduledTaskTrigger -AtStartup
@@ -41,9 +52,9 @@ for ($i = 0; $i -lt 10; $i++) {
  Start-Sleep -Seconds 1
 }
 if ((Get-ScheduledTask -TaskName $task -TaskPath '\').State -ne 'Running') { throw 'Pulso could not start. Check Task Scheduler.' }
-for ($i = 0; $i -lt 15; $i++) {
- & "$dir\pulso-agent.exe" --status *> $null
- if ($LASTEXITCODE -eq 0) { break }
+for ($i = 0; $i -lt 20; $i++) {
+ $probe = Start-Process -FilePath "$dir\pulso-agent.exe" -ArgumentList '--status' -WindowStyle Hidden -Wait -PassThru
+ if ($probe.ExitCode -eq 0) { break }
  Start-Sleep -Seconds 1
 }
 } catch {

@@ -12,6 +12,11 @@ pub const ALLOWED_PREFIX: &str = "https://github.com/danro-dev/pulso/releases/do
 
 static CHECKING: AtomicBool = AtomicBool::new(false);
 static APPLYING: AtomicBool = AtomicBool::new(false);
+static LAST_CHECK_OK: AtomicBool = AtomicBool::new(false);
+
+pub fn needs_retry() -> bool {
+    !LAST_CHECK_OK.load(Ordering::Relaxed)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AssetInfo {
@@ -301,6 +306,7 @@ pub fn check(bus: Bus, auto_apply: bool, attempted_commit: String, force: bool) 
 
         match res {
             Ok(m) => {
+                LAST_CHECK_OK.store(true, Ordering::Relaxed);
                 bus.send(Event::Status("updateChecked", now().to_string()));
                 bus.send(Event::Status("updateLatestVersion", m.version.clone()));
                 bus.send(Event::Status("updateLatestCommit", m.short_commit.clone()));

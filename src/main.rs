@@ -11,7 +11,7 @@ use std::{
     path::Path,
     sync::{
         atomic::{AtomicU64, AtomicUsize, Ordering},
-        Arc, Mutex,
+        Arc, Mutex, RwLock,
     },
     thread,
     time::{Duration, Instant},
@@ -111,12 +111,12 @@ fn notify(db: &Connection, req: &Value) -> Result<Value> {
     let _ = req;
     Ok(json!({}))
 }
-fn handle(db: &Connection, req: &Value, bus: &Bus) -> Result<Value> {
+fn handle(db: &Connection, req: &Value, bus: &Bus, live: Option<&store::LiveMetrics>) -> Result<Value> {
     let cmd = req["cmd"].as_str().unwrap_or("");
     let id = req["app"].as_i64().unwrap_or(0);
     match cmd {
         "report" => {
-            let mut data = store::report(db, req)?;
+            let mut data = store::report_with_live(db, req, live)?;
             data["version"] = json!(pulso::VERSION);
             data["commit"] = json!(pulso::SHORT_COMMIT);
             data["full_commit"] = json!(pulso::COMMIT);
@@ -245,14 +245,19 @@ fn handle(db: &Connection, req: &Value, bus: &Bus) -> Result<Value> {
     bus.send(Event::Refresh);
     Ok(json!({"ok":true}))
 }
-fn serve(
-    mut stream: TcpStream,
-    key: &str,
-    readers: &Arc<[Mutex<Connection>; 2]>,
-    rr: &Arc<AtomicUsize>,
-    writer: &Arc<Mutex<Connection>>,
-    bus: &Bus,
-) -> Result<()> {
+struct ReadyState {
+    readers: Arc<[Mutex<Connection>; 4]>,
+    rr: Arc<AtomicUsize>,
+    writer: Arc<Mutex<Connection>>,
+    bus: Bus,
+    live: Arc<RwLock<store::LiveMetrics>>,
+}
+enum ServerState {
+    Starting(String),
+    Ready(ReadyState),
+}
+fn serve(mut stream: TcpStream, key: &str, state: &Arc<RwLock<ServerState>>) -> Result<()> {
+    let _ = stream.set_nodelay(true);
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;
     stream.set_write_timeout(Some(Duration::from_secs(5)))?;
     let mut line = String::new();
@@ -261,13 +266,47 @@ fn serve(
     ensure!(msg["key"].as_str() == Some(key), "Access denied");
     let req = &msg["request"];
     let cmd = req["cmd"].as_str().unwrap_or("");
-    let answer = if matches!(cmd, "report" | "notifications") {
-        let idx = rr.fetch_add(1, Ordering::Relaxed) % readers.len();
-        let db = readers[idx].lock().map_err(|_| anyhow!("Lock error"))?;
-        handle(&db, req, bus).unwrap_or_else(|e| json!({"error": e.to_string()}))
-    } else {
-        let db = writer.lock().map_err(|_| anyhow!("Lock error"))?;
-        handle(&db, req, bus).unwrap_or_else(|e| json!({"error": e.to_string()}))
+    let answer = match &*state.read().map_err(|_| anyhow!("State lock error"))? {
+        ServerState::Starting(status) => match cmd {
+            "report" => json!({
+                "starting": true,
+                "version": pulso::VERSION,
+                "commit": pulso::SHORT_COMMIT,
+                "full_commit": pulso::COMMIT,
+                "apps": [],
+                "routes": [],
+                "months": [],
+                "samples": [],
+                "interfaces": [],
+                "alerts": [],
+                "countries": [],
+                "flows": [],
+                "files": [],
+                "issues": [],
+                "blocked_count": 0,
+                "disk": 0,
+                "now": now(),
+                "settings": [{"key": "sensor", "value": status}]
+            }),
+            "notifications" => json!({}),
+            _ => json!({"error": "Servicio iniciando, intenta en unos segundos"}),
+        },
+        ServerState::Ready(ready) => {
+            if matches!(cmd, "report" | "notifications") {
+                let idx = ready.rr.fetch_add(1, Ordering::Relaxed) % ready.readers.len();
+                let db = ready.readers[idx]
+                    .lock()
+                    .map_err(|_| anyhow!("Lock error"))?;
+                let live_guard = ready.live.read().ok();
+                handle(&db, req, &ready.bus, live_guard.as_deref())
+                    .unwrap_or_else(|e| json!({"error": e.to_string()}))
+            } else {
+                let db = ready.writer.lock().map_err(|_| anyhow!("Lock error"))?;
+                let live_guard = ready.live.read().ok();
+                handle(&db, req, &ready.bus, live_guard.as_deref())
+                    .unwrap_or_else(|e| json!({"error": e.to_string()}))
+            }
+        }
     };
     writeln!(stream, "{answer}")?;
     Ok(())
@@ -281,22 +320,6 @@ fn agent() -> Result<()> {
     lock.try_lock()
         .map_err(|_| anyhow!("Service is already running"))?;
     let _ = fs::remove_file(pulso::endpoint());
-    let path = root.join("history.db");
-    let _ = store::rebuild_if_bloated(&path);
-    let db = store::open(&path)?;
-    let commands = Arc::new(Mutex::new(store::open(&path)?));
-    let readers = Arc::new([
-        Mutex::new(store::open_readonly(&path)?),
-        Mutex::new(store::open_readonly(&path)?),
-    ]);
-    let rr = Arc::new(AtomicUsize::new(0));
-    let (events, rx) = bounded(262_144);
-    let (files_tx, file_rx) = bounded(65_536);
-    let bus = Bus {
-        events,
-        files: files_tx,
-        drops: Default::default(),
-    };
     let listener = TcpListener::bind(("127.0.0.1", 0))?;
     let mut secret = [0u8; 32];
     getrandom::fill(&mut secret).map_err(|e| anyhow!("{e}"))?;
@@ -309,18 +332,47 @@ fn agent() -> Result<()> {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&ep, fs::Permissions::from_mode(0o640))?;
     }
-    let b = bus.clone();
+    let state = Arc::new(RwLock::new(ServerState::Starting(
+        "Optimizing local database...".into(),
+    )));
+    let state_srv = Arc::clone(&state);
     thread::spawn(move || {
         for socket in listener.incoming().flatten() {
             let k = key.clone();
-            let r = Arc::clone(&readers);
-            let rr_c = Arc::clone(&rr);
-            let w = Arc::clone(&commands);
-            let bus_c = b.clone();
+            let s = Arc::clone(&state_srv);
             thread::spawn(move || {
-                let _ = serve(socket, &k, &r, &rr_c, &w, &bus_c);
+                let _ = serve(socket, &k, &s);
             });
         }
+    });
+
+    let path = root.join("history.db");
+    if let Err(e) = store::rebuild_if_bloated(&path) {
+        eprintln!("rebuild_if_bloated: {e}");
+    }
+    let db = store::open(&path)?;
+    let commands = Arc::new(Mutex::new(store::open(&path)?));
+    let readers = Arc::new([
+        Mutex::new(store::open_readonly(&path)?),
+        Mutex::new(store::open_readonly(&path)?),
+        Mutex::new(store::open_readonly(&path)?),
+        Mutex::new(store::open_readonly(&path)?),
+    ]);
+    let rr = Arc::new(AtomicUsize::new(0));
+    let live = Arc::new(RwLock::new(store::LiveMetrics::default()));
+    let (events, rx) = bounded(262_144);
+    let (files_tx, file_rx) = bounded(65_536);
+    let bus = Bus {
+        events,
+        files: files_tx,
+        drops: Default::default(),
+    };
+    *state.write().map_err(|_| anyhow!("State lock error"))? = ServerState::Ready(ReadyState {
+        readers,
+        rr,
+        writer: commands,
+        bus: bus.clone(),
+        live: Arc::clone(&live),
     });
     put(&db, "sensor", "Starting...")?;
     put(&db, "fileSensor", "Starting...")?;
@@ -328,7 +380,7 @@ fn agent() -> Result<()> {
     os::start(bus.clone());
     #[cfg(windows)]
     npcap::start(bus.clone());
-    let mut engine = engine::Engine::default();
+    let mut engine = engine::Engine::with_live(live);
     let mut tick = 0;
     let mut last = Instant::now();
     let mut last_error = String::new();
@@ -346,16 +398,18 @@ fn agent() -> Result<()> {
             last = Instant::now();
             if tick == 0 {
                 engine.invalidate();
-                if get(&db, "online", "1") == "1" {
-                    intel::update(bus.clone(), false);
-                }
             } else if tick % 86400 == 0 {
                 engine.invalidate();
                 if get(&db, "online", "1") == "1" {
                     intel::update(bus.clone(), false);
                 }
             }
-            if tick == 60 || (tick > 60 && tick % 86400 == 0) {
+            if tick == 5 || (matches!(tick, 45 | 120 | 300) && intel::needs_retry()) {
+                if get(&db, "online", "1") == "1" {
+                    intel::update(bus.clone(), false);
+                }
+            }
+            if tick == 60 || (tick > 60 && tick % 21600 == 0) {
                 if let Err(e) = store::prune(&db) {
                     issue(&db, &e.to_string())
                 }
@@ -363,7 +417,10 @@ fn agent() -> Result<()> {
             if tick > 0 && tick % 60 == 0 {
                 store::checkpoint(&db);
             }
-            if tick == 15 || (tick > 15 && tick % 21600 == 0) {
+            if tick == 15
+                || (matches!(tick, 45 | 120 | 300) && update::needs_retry())
+                || (tick > 15 && tick % 21600 == 0)
+            {
                 if get(&db, "online", "1") == "1" {
                     let auto_apply = get(&db, "autoUpdate", "1") == "1";
                     let attempted = get(&db, "updateAttempted", "");

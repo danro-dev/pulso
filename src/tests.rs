@@ -17,7 +17,7 @@ fn net(send: bool, ip: &str, amount: u32) -> Net {
     }
 }
 #[test]
-fn splits_directions_excludes_lan_and_preserves_all_file_events() {
+fn splits_directions_excludes_lan_and_deduplicates_flows_and_files() {
     let db = setup();
     put(&db, "online", "0").unwrap();
     let mut e = engine::Engine::default();
@@ -29,7 +29,15 @@ fn splits_directions_excludes_lan_and_preserves_all_file_events() {
             (t, Event::Net(net(false, "203.0.113.1", 3400))),
             (t, Event::Net(net(true, "192.168.3.8", 100))),
             (t, Event::File(0, "ejemplo.pdf".into(), 1)),
-            (t + 31, Event::File(0, "ejemplo.pdf".into(), 1)),
+        ],
+        false,
+    )
+    .unwrap();
+    e.step(
+        &db,
+        vec![
+            (t + 61, Event::File(0, "ejemplo.pdf".into(), 2)),
+            (t + 61, Event::File(9999, "unrelated.tmp".into(), 1)),
         ],
         false,
     )
@@ -38,8 +46,18 @@ fn splits_directions_excludes_lan_and_preserves_all_file_events() {
     assert_eq!(r["months"][0]["rx"], 3400);
     assert_eq!(r["months"][0]["tx"], 800);
     assert_eq!(r["routes"].as_array().unwrap().len(), 2);
+    let flow_hits: i64 = db
+        .query_row(
+            "SELECT hits FROM flows WHERE ip='203.0.113.1'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(flow_hits, 1);
     let rf = store::report(&db, &json!({"period":"all","view":"files"})).unwrap();
-    assert_eq!(rf["files"].as_array().unwrap().len(), 2);
+    assert_eq!(rf["files"].as_array().unwrap().len(), 1);
+    assert_eq!(rf["files"][0]["path"], "ejemplo.pdf");
+    assert_eq!(rf["files"][0]["op"], 2);
 }
 #[test]
 fn quarantine_never_isolates_an_unknown_process() {
@@ -94,8 +112,8 @@ fn mode_is_per_application() {
         files: bounded(8).0,
         drops: Default::default(),
     };
-    handle(&db, &json!({"cmd":"capture","app":a,"mode":2}), &bus).unwrap();
-    assert!(handle(&db, &json!({"cmd":"capture","app":b,"mode":3}), &bus).is_err());
+    handle(&db, &json!({"cmd":"capture","app":a,"mode":2}), &bus, None).unwrap();
+    assert!(handle(&db, &json!({"cmd":"capture","app":b,"mode":3}), &bus, None).is_err());
     let data = rows(&db, "SELECT mode FROM apps ORDER BY id", []).unwrap();
     assert_eq!(data[0]["mode"], 2);
     assert_eq!(data[1]["mode"], 0);
@@ -122,15 +140,22 @@ fn invalidate_clears_stale_path_ids_after_prune() {
     let old_ts = 10;
     e.step(
         &db,
-        vec![(old_ts, Event::File(0, "stale.txt".into(), 0))],
+        vec![
+            (old_ts, Event::Net(net(true, "203.0.113.1", 100))),
+            (old_ts, Event::File(0, "stale.txt".into(), 0)),
+        ],
         false,
     )
     .unwrap();
     store::prune(&db).unwrap();
     e.invalidate();
+    let t = now();
     e.step(
         &db,
-        vec![(now(), Event::File(0, "stale.txt".into(), 1))],
+        vec![
+            (t, Event::Net(net(true, "203.0.113.1", 100))),
+            (t, Event::File(0, "stale.txt".into(), 1)),
+        ],
         false,
     )
     .unwrap();
@@ -182,31 +207,35 @@ fn handle_validates_settings_refresh_and_prune() {
     assert!(handle(
         &db,
         &json!({"cmd":"settings","years":0,"notify":true,"online":false,"files":true,"protect":true}),
-        &bus
+        &bus,
+        None
     )
     .is_err());
     assert!(handle(
         &db,
         &json!({"cmd":"settings","years":101,"notify":true,"online":false,"files":true,"protect":true}),
-        &bus
+        &bus,
+        None
     )
     .is_err());
     assert!(handle(
         &db,
         &json!({"cmd":"settings","years":2,"custom":"0.0.0.0/0"}),
-        &bus
+        &bus,
+        None
     )
     .is_err());
     handle(
         &db,
         &json!({"cmd":"settings","years":3,"notify":true,"online":false,"files":true,"protect":true,"custom":"203.0.113.0/24"}),
         &bus,
+        None
     )
     .unwrap();
-    assert!(handle(&db, &json!({"cmd":"refresh"}), &bus).is_err());
+    assert!(handle(&db, &json!({"cmd":"refresh"}), &bus, None).is_err());
     db.execute("INSERT INTO issues VALUES(10,'expired')", [])
         .unwrap();
-    handle(&db, &json!({"cmd":"prune"}), &bus).unwrap();
+    handle(&db, &json!({"cmd":"prune"}), &bus, None).unwrap();
     let issues = rows(&db, "SELECT * FROM issues", []).unwrap();
     assert!(issues.is_empty());
 }
@@ -432,10 +461,11 @@ fn file_events_coalesce_within_same_second_and_settings_view_is_lightweight() {
     put(&db, "online", "0").unwrap();
     let mut e = engine::Engine::default();
     let t = now();
-    let mut events = Vec::new();
+    let mut events = vec![(t, Event::Net(net(true, "203.0.113.1", 100)))];
     for _ in 0..10 {
         events.push((t, Event::File(0, "/tmp/repeated.log".into(), 1)));
     }
+    events.push((t, Event::File(9999, "/tmp/unnetworked.log".into(), 1)));
     e.step(&db, events, false).unwrap();
     let count: i64 = db.query_row("SELECT count(*) FROM files", [], |r| r.get(0)).unwrap();
     assert_eq!(count, 1);
@@ -515,5 +545,85 @@ fn daily_country_aggregation_and_file_compaction() {
         ).unwrap();
     }
     assert!(!store::rebuild_if_bloated(&tmp_db).unwrap());
+    let _ = fs::remove_dir_all(&tmp_dir);
+}
+
+#[test]
+fn live_metrics_tracks_60s_samples_and_interfaces() {
+    let mut live = store::LiveMetrics::default();
+    let t = now();
+    live.record_flow(t - 80, 1, "Directo", 999, 111);
+    live.record_flow(t - 10, 1, "Directo", 1000, 200);
+    live.record_flow(t - 10, 2, "VPN", 500, 50);
+    live.record_flow(t - 5, 1, "Local", 5000, 5000);
+    live.record_adapter("Wi-Fi", "Directo", 4000, 1000);
+    live.record_adapter("wg0", "VPN", 2000, 500);
+    live.record_adapter("Wi-Fi", "Directo", 1000, 500);
+
+    let all_samples = live.samples(t, 0);
+    assert_eq!(all_samples.len(), 1);
+    assert_eq!(all_samples[0]["rx"], 1500);
+    assert_eq!(all_samples[0]["tx"], 250);
+
+    let app1_samples = live.samples(t, 1);
+    assert_eq!(app1_samples.len(), 1);
+    assert_eq!(app1_samples[0]["rx"], 1000);
+    assert_eq!(app1_samples[0]["tx"], 200);
+
+    let ifaces = live.interfaces();
+    assert_eq!(ifaces.len(), 2);
+    assert_eq!(ifaces[0]["name"], "Wi-Fi");
+    assert_eq!(ifaces[0]["rx"], 5000);
+    assert_eq!(ifaces[0]["tx"], 1500);
+}
+
+#[test]
+fn rebuild_migrates_v1_bloated_db_to_compact_v2() {
+    let tmp_dir = std::env::temp_dir().join(format!("pulso-migrate-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp_dir);
+    fs::create_dir_all(&tmp_dir).unwrap();
+    let tmp_db = tmp_dir.join("history.db");
+    let today = chrono::Local::now().date_naive().to_string();
+    let t = now();
+    {
+        let conn = Connection::open(&tmp_db).unwrap();
+        let sql = format!(
+            "PRAGMA journal_mode=WAL;
+            CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+            CREATE TABLE apps(id INTEGER PRIMARY KEY,path TEXT UNIQUE NOT NULL,name TEXT NOT NULL,mode INTEGER NOT NULL DEFAULT 0,blocked INTEGER NOT NULL DEFAULT 0,reason TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT '');
+            CREATE TABLE flows(ts INTEGER NOT NULL,app INTEGER NOT NULL,pid INTEGER,service TEXT,local TEXT,src INTEGER,ip TEXT,port INTEGER,proto TEXT,route TEXT,country TEXT,rx INTEGER,tx INTEGER);
+            CREATE TABLE daily(day TEXT,app INTEGER,route TEXT,rx INTEGER,tx INTEGER,PRIMARY KEY(day,app,route)) WITHOUT ROWID;
+            CREATE TABLE daily_country(day TEXT,app INTEGER,country TEXT,rx INTEGER,tx INTEGER,PRIMARY KEY(day,app,country)) WITHOUT ROWID;
+            CREATE TABLE adapters(ts INTEGER,name TEXT,route TEXT,rx INTEGER,tx INTEGER);
+            CREATE TABLE paths(id INTEGER PRIMARY KEY,path TEXT NOT NULL UNIQUE);
+            CREATE TABLE files(ts INTEGER,app INTEGER,pid INTEGER,file INTEGER,op INTEGER);
+            CREATE TABLE alerts(id INTEGER PRIMARY KEY AUTOINCREMENT,ts INTEGER,app INTEGER,pid INTEGER,service TEXT,ip TEXT,port INTEGER,proto TEXT,route TEXT,source TEXT,bytes INTEGER,action TEXT);
+            CREATE TABLE captures(ts INTEGER,app INTEGER,ip TEXT,data BLOB);
+            CREATE TABLE exceptions(app INTEGER,ip TEXT,until INTEGER,PRIMARY KEY(app,ip));
+            CREATE TABLE issues(ts INTEGER,note TEXT);
+            INSERT INTO settings VALUES('years','3');
+            INSERT INTO apps(id,path,name) VALUES(1,'C:\\Apps\\demo.exe','demo.exe');
+            INSERT INTO daily VALUES('{today}',1,'Directo',12345,6789);
+            INSERT INTO daily_country VALUES('{today}',1,'US',12345,6789);
+            INSERT INTO paths VALUES(1,'C:\\noise\\huge.log');
+            INSERT INTO files VALUES({t},1,100,1,1);
+            INSERT INTO flows VALUES({t},1,100,'','192.168.1.2',50000,'1.1.1.1',443,'TCP','Directo','US',500,100);"
+        );
+        conn.execute_batch(&sql).unwrap();
+    }
+
+    assert!(store::rebuild_if_bloated(&tmp_db).unwrap());
+    let conn = store::open(&tmp_db).unwrap();
+    let ver: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+    assert_eq!(ver, store::SCHEMA_VERSION);
+    assert_eq!(get(&conn, "years", ""), "3");
+    let daily_rx: i64 = conn.query_row("SELECT rx FROM daily WHERE app=1", [], |r| r.get(0)).unwrap();
+    assert_eq!(daily_rx, 12345);
+    let files_cnt: i64 = conn.query_row("SELECT count(*) FROM files", [], |r| r.get(0)).unwrap();
+    assert_eq!(files_cnt, 0);
+    let flows_cnt: i64 = conn.query_row("SELECT count(*) FROM flows", [], |r| r.get(0)).unwrap();
+    assert_eq!(flows_cnt, 1);
+
+    drop(conn);
     let _ = fs::remove_dir_all(&tmp_dir);
 }

@@ -94,7 +94,7 @@ const I18N = {
     iface: 'Interface',
     type: 'Type',
     connections: 'Connections',
-    connectionsSub: 'Aggregated per-second samples',
+    connectionsSub: 'Unique destinations per application',
     searchIpPort: 'Search IP, port or proto',
     exportCsv: 'Export CSV',
     date: 'Date',
@@ -196,7 +196,7 @@ const I18N = {
     exActive: 'Exception active · {m} min',
     noActiveBlock: 'No active block',
     fileActivity: 'File activity',
-    fileHint: 'A file access followed by a connection is an indicator, not proof of an upload by itself.',
+    fileHint: 'Files accessed by networked applications. A file access followed by a connection is an indicator, not proof of an upload by itself.',
     searchPath: 'Search by path',
     search: 'Search',
     action: 'Action',
@@ -371,7 +371,7 @@ const I18N = {
     iface: 'Interfaz',
     type: 'Tipo',
     connections: 'Conexiones',
-    connectionsSub: 'Muestras agregadas por segundo',
+    connectionsSub: 'Destinos únicos por aplicación',
     searchIpPort: 'Buscar IP, puerto o proto',
     exportCsv: 'Exportar CSV',
     date: 'Fecha',
@@ -473,7 +473,7 @@ const I18N = {
     exActive: 'Excepción activa · {m} min',
     noActiveBlock: 'Sin bloqueo activo',
     fileActivity: 'Actividad de archivos',
-    fileHint: 'Un acceso seguido de una conexión es un indicio. Por sí solo no confirma una subida.',
+    fileHint: 'Archivos accedidos por aplicaciones con actividad de red. Un acceso seguido de una conexión es un indicio, no prueba de subida.',
     searchPath: 'Buscar por ruta',
     search: 'Buscar',
     action: 'Acción',
@@ -867,20 +867,45 @@ const state = { view: 'home', app: 0, period: 'today', filter: '', route: '', q:
 const tableState = {};
 const tableRegistry = {};
 const viewCache = {};
-let data, settings = {}, lastSettings = {}, lastBlockedCount = 0, revision = 0, search = '', appFilter = 'all', appSort = 'total', timer, tipLock = false;
+let data, settings = {}, lastSettings = {}, lastBlockedCount = 0, lastNavBlocked = -1, lastNavLang = '', revision = 0, search = '', appFilter = 'all', appSort = 'total', timer, tipLock = false;
 const native = window.__TAURI__?.core || createAndroidBridge();
+
+const fmtCache = { lang: '', num: null, date: null, time: null, monthLong: null, monthShort: null, regions: null, countries: new Map() };
+function ensureFmt() {
+  if (fmtCache.lang === lang) return fmtCache;
+  const loc = locale();
+  fmtCache.lang = lang;
+  fmtCache.num = new Intl.NumberFormat(loc, { maximumFractionDigits: 2 });
+  fmtCache.numInt = new Intl.NumberFormat(loc, { maximumFractionDigits: 0 });
+  fmtCache.date = new Intl.DateTimeFormat(loc, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  fmtCache.time = new Intl.DateTimeFormat(loc, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  fmtCache.monthLong = new Intl.DateTimeFormat(loc, { month: 'long', year: 'numeric' });
+  fmtCache.monthShort = new Intl.DateTimeFormat(loc, { month: 'short' });
+  try { fmtCache.regions = new Intl.DisplayNames([lang], { type: 'region' }); } catch { fmtCache.regions = null; }
+  fmtCache.countries.clear();
+  return fmtCache;
+}
 
 function esc(v) {
   return String(v ?? '').replace(/[<>&'"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&#39;', '"': '&quot;' }[c]));
 }
 function bytes(v = 0) {
+  const f = ensureFmt();
   let n = Number(v), i = 0;
   while (n >= 1000 && i < 5) { n /= 1000; i++; }
-  return n.toLocaleString(locale(), { maximumFractionDigits: i ? 2 : 0 }) + ' ' + ['B', 'KB', 'MB', 'GB', 'TB', 'PB'][i];
+  return (i ? f.num : f.numInt).format(n) + ' ' + ['B', 'KB', 'MB', 'GB', 'TB', 'PB'][i];
 }
-const date = ts => ts ? new Date(Number(ts) * 1000).toLocaleString(locale(), { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : t('neverUpdated');
-const shortTime = ts => new Date(Number(ts) * 1000).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-const country = c => { try { return c ? new Intl.DisplayNames([lang], { type: 'region' }).of(c) : t('unknownCountry'); } catch { return t('unknownCountry'); } };
+const date = ts => ts ? ensureFmt().date.format(new Date(Number(ts) * 1000)) : t('neverUpdated');
+const shortTime = ts => ensureFmt().time.format(new Date(Number(ts) * 1000));
+const country = c => {
+  if (!c) return t('unknownCountry');
+  const f = ensureFmt();
+  if (f.countries.has(c)) return f.countries.get(c);
+  let res = t('unknownCountry');
+  try { res = f.regions?.of(c) || res; } catch {}
+  f.countries.set(c, res);
+  return res;
+};
 const total = r => (r.rx || 0) + (r.tx || 0);
 const sum = (arr, k) => arr.reduce((s, v) => s + (v[k] || 0), 0);
 const empty = txt => `<div class="empty">${esc(txt)}</div>`;
@@ -1082,6 +1107,7 @@ function appTable(id, list) {
 
 function flowTable(extra = '') {
   const list = data.flows || [];
+  const appById = new Map((data.apps || []).map(a => [a.id, a]));
   const routes = [['', t('f_all')], ['VPN', t('route_VPN')], ['Directo', t('route_Directo')], ['Local', t('route_Local')], ['Túnel', t('route_Túnel')]];
   const routeOpts = ['VPN', 'Directo', 'Local', 'Túnel'].map(v => ({ v, l: routeLabel(v) }));
   const controls = `<div class="between space" style="gap:8px">
@@ -1097,7 +1123,7 @@ function flowTable(extra = '') {
       key: 'name', label: t('process'), sortable: true, filter: 'text',
       value: r => `${r.name} ${r.pid} ${r.service || ''}`,
       render: r => {
-        const appObj = (data.apps || []).find(a => a.id === r.app) || { name: r.name, path: r.path || r.name };
+        const appObj = appById.get(r.app) || { name: r.name, path: r.path || r.name };
         return `<div class="inline" style="gap:8px;flex-wrap:nowrap">${appIconHtml(appObj, false)}<div style="min-width:0">${go('apps', r.name, r.app)}<div><small>PID ${r.pid} ${esc(r.service)}</small></div></div></div>`;
       }
     },
@@ -1345,8 +1371,8 @@ function history() {
   const all = data.months || [], peak = [...all].sort((a, b) => total(b) - total(a))[0];
   const grandTotal = all.reduce((s, m) => s + total(m), 0);
   const avg = all.length ? grandTotal / all.length : 0;
-  const label = m => new Date(m + '-15T12:00:00').toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
-  const shortLabel = m => new Date(m + '-15T12:00:00').toLocaleDateString(locale(), { month: 'short' });
+  const label = m => ensureFmt().monthLong.format(new Date(m + '-15T12:00:00'));
+  const shortLabel = m => ensureFmt().monthShort.format(new Date(m + '-15T12:00:00'));
   const chartMonths = [...all].slice(0, 12).reverse();
   const maxBar = Math.max(1, ...chartMonths.map(total));
 
@@ -1605,13 +1631,27 @@ function applyStaticChrome() {
   $('#themeText').textContent = curTheme === 'dark' ? t('lightMode') : t('darkMode');
 }
 
+let renderedKey = '';
+let renderedSig = '';
+function payloadSignature(payload, view, app) {
+  if (view === 'home' || (view === 'apps' && app > 0)) {
+    return JSON.stringify(payload);
+  }
+  const { now: _now, ...rest } = payload || {};
+  return JSON.stringify(rest);
+}
+
 function renderPayload(payload, view, app) {
   data = payload;
   settings = Object.fromEntries((data.settings || []).map(v => [v.key, v.value]));
   if (Object.keys(settings).length) lastSettings = settings;
   const blockedCount = data.blocked_count ?? (data.apps || []).filter(a => a.blocked).length;
   lastBlockedCount = blockedCount;
-  renderNav(blockedCount);
+  if (blockedCount !== lastNavBlocked || lang !== lastNavLang) {
+    renderNav(blockedCount);
+    lastNavBlocked = blockedCount;
+    lastNavLang = lang;
+  }
   for (const el of document.querySelectorAll('#nav button')) {
     el.setAttribute('aria-current', view === el.dataset.view ? 'page' : 'false');
   }
@@ -1621,7 +1661,7 @@ function renderPayload(payload, view, app) {
     : t('thisDevice');
   $('#healthText').textContent = localizeStatus(settings.sensor) || t('connected');
   const dot = $('#health .dot');
-  const incomplete = !settings.sensor || settings.sensor === 'Iniciando' || settings.sensor === 'Starting...';
+  const incomplete = !settings.sensor || settings.sensor === 'Iniciando' || settings.sensor === 'Starting...' || !!payload.starting;
   dot.className = `dot ${incomplete ? 'warn' : ''}`;
   const samples = data.samples || [];
   const latest = samples.find(s => s.ts === data.now) || samples[samples.length - 1];
@@ -1636,8 +1676,15 @@ function renderPayload(payload, view, app) {
     : settings.updateAvailable === '1'
       ? `<div class="note between"><span>${t('updateBanner', { v: esc(settings.updateLatestVersion || data.version || '0.3.0'), c: esc(settings.updateLatestCommit || ''), n: settings.updateNotes ? ' · ' + esc(settings.updateNotes) : '' })}</span><button type="button" class="primary" data-apply-update="1">${icon('download')}${t('updateNowBtn')}</button></div>`
       : (incomplete || data.issues?.[0]?.ts > data.now - 300
-        ? `<div class="note between"><span>${esc(data.issues?.[0]?.note || t('startingMonitor'))}</span>${go('settings', t('details'))}</div>`
+        ? `<div class="note between"><span>${esc(data.issues?.[0]?.note || localizeStatus(settings.sensor) || t('startingMonitor'))}</span>${go('settings', t('details'))}</div>`
         : '');
+  const rKey = `${lang}:${view}:${app}:${state.period}:${state.filter}:${state.route}:${state.q}:${state.op}:${state.offset}:${state.path}`;
+  const rSig = payloadSignature(payload, view, app);
+  if (rKey === renderedKey && rSig === renderedSig) {
+    return;
+  }
+  renderedKey = rKey;
+  renderedSig = rSig;
   const positions = Array.from(main.querySelectorAll('.scroll'), n => n.scrollTop);
   main.innerHTML = ({ home, apps, map: mapView, analysis: analysisView, history, alerts, files, settings: preferences })[view]();
   main.querySelectorAll('.scroll').forEach((node, i) => node.scrollTop = positions[i] || 0);
@@ -1646,6 +1693,32 @@ function renderPayload(payload, view, app) {
 
 let inFlight = false;
 let monitorOffline = false;
+let monitorStarting = false;
+let prefetchedPeriod = '';
+let prefetchTimer = null;
+
+function schedulePrefetch(period) {
+  if (!native || prefetchedPeriod === period) return;
+  prefetchedPeriod = period;
+  clearTimeout(prefetchTimer);
+  const views = ['apps', 'map', 'files', 'analysis', 'history', 'alerts', 'settings'];
+  let idx = 0;
+  const step = async () => {
+    if (prefetchedPeriod !== period) return;
+    while (idx < views.length && viewCache[`${views[idx]}:0:${period}`]) idx++;
+    if (idx >= views.length) return;
+    const v = views[idx++];
+    if (!inFlight && !monitorOffline && !monitorStarting && !document.hidden) {
+      try {
+        const res = await call({ cmd: 'report', view: v, app: 0, period, filter: '', route: '', q: '', op: -1, offset: 0, path: '' });
+        if (res && !res.starting) viewCache[`${v}:0:${period}`] = res;
+      } catch {}
+    }
+    prefetchTimer = setTimeout(step, 120);
+  };
+  prefetchTimer = setTimeout(step, 150);
+}
+
 async function refresh() {
   const seq = ++revision;
   const { view, app } = state;
@@ -1658,28 +1731,35 @@ async function refresh() {
   for (const el of document.querySelectorAll('#nav button')) {
     el.setAttribute('aria-current', view === el.dataset.view ? 'page' : 'false');
   }
-  // Instant optimistic render from cache while fresh query runs
+  const hasFilters = !!(state.filter || state.route || state.q || state.op !== -1 || state.offset || state.path);
   const cacheKey = `${view}:${app}:${state.period}`;
   const fallbackKey = `${view}:${app}:today`;
-  if (viewCache[cacheKey]) {
+  if (!hasFilters && viewCache[cacheKey]) {
     renderPayload(viewCache[cacheKey], view, app);
-  } else if (viewCache[fallbackKey]) {
+  } else if (!hasFilters && viewCache[fallbackKey]) {
     renderPayload(viewCache[fallbackKey], view, app);
   } else if (view === 'settings' && Object.keys(lastSettings).length && data) {
     renderPayload(data, view, app);
   } else if (data) {
+    renderedSig = '';
     main.innerHTML = `<section><h2>${esc(viewName(view))}</h2><p class="muted">${t('connecting')}</p></section>`;
   }
   inFlight = true;
   try {
     const response = await call({ cmd: 'report', ...state });
     if (seq !== revision) return;
-    viewCache[cacheKey] = response;
     monitorOffline = false;
+    monitorStarting = !!response?.starting;
+    if (!monitorStarting && !hasFilters) {
+      viewCache[cacheKey] = response;
+      schedulePrefetch(state.period);
+    }
     renderPayload(response, view, app);
   } catch (err) {
     if (seq !== revision) return;
     monitorOffline = true;
+    monitorStarting = false;
+    renderedSig = '';
     $('#healthText').textContent = t('offline');
     $('#health .dot').className = 'dot off';
     $('#liveChip').hidden = true;
@@ -1843,8 +1923,11 @@ main.addEventListener('change', async e => {
   if (e.target.id === 'langSelect') {
     lang = e.target.value === 'es' ? 'es' : 'en';
     localStorage.setItem('lang', lang);
+    renderedSig = '';
     applyStaticChrome();
     renderNav(lastBlockedCount);
+    lastNavBlocked = lastBlockedCount;
+    lastNavLang = lang;
     for (const el of document.querySelectorAll('#nav button')) {
       el.setAttribute('aria-current', state.view === el.dataset.view ? 'page' : 'false');
     }
@@ -1937,7 +2020,7 @@ document.addEventListener('keydown', e => {
 window.__pulsoRefresh = refresh;
 refresh();
 setInterval(() => {
-  if (!inFlight && !document.hidden && (monitorOffline || (!tipLock && !$('#question').open && ['home', 'apps', 'alerts'].includes(state.view) && !state.offset && !main.contains(document.activeElement) && !window.getSelection().toString()))) {
+  if (!inFlight && !document.hidden && (monitorOffline || monitorStarting || (!tipLock && !$('#question').open && ['home', 'apps', 'alerts'].includes(state.view) && !state.offset && !main.contains(document.activeElement) && !window.getSelection().toString()))) {
     refresh();
   }
-}, 3000);
+}, 1500);

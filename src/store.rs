@@ -1,6 +1,81 @@
 use super::*;
 use chrono::{Datelike, Local, Months};
 use rusqlite::{params, types::ValueRef, Connection, Params};
+pub const SCHEMA_VERSION: i64 = 2;
+
+#[derive(Default)]
+pub struct LiveMetrics {
+    buckets: HashMap<i64, HashMap<i64, (i64, i64)>>,
+    interfaces: HashMap<(String, String), (i64, i64)>,
+}
+
+impl LiveMetrics {
+    pub fn record_flow(&mut self, ts: i64, app: i64, route: &str, rx: i64, tx: i64) {
+        if !matches!(route, "Directo" | "VPN" | "Sin determinar") || (rx == 0 && tx == 0) {
+            return;
+        }
+        let entry = self
+            .buckets
+            .entry(ts)
+            .or_default()
+            .entry(app)
+            .or_default();
+        entry.0 += rx;
+        entry.1 += tx;
+        if self.buckets.len() > 75 {
+            let cutoff = ts - 70;
+            self.buckets.retain(|&t, _| t >= cutoff);
+        }
+    }
+
+    pub fn record_adapter(&mut self, name: &str, route: &str, rx: i64, tx: i64) {
+        if rx == 0 && tx == 0 {
+            return;
+        }
+        let entry = self
+            .interfaces
+            .entry((name.to_string(), route.to_string()))
+            .or_default();
+        entry.0 += rx;
+        entry.1 += tx;
+    }
+
+    pub fn samples(&self, now_ts: i64, app_id: i64) -> Vec<Value> {
+        let cutoff = now_ts - 60;
+        let mut pts: Vec<(i64, i64, i64)> = self
+            .buckets
+            .iter()
+            .filter(|(&t, _)| t >= cutoff)
+            .filter_map(|(&t, by_app)| {
+                let (rx, tx) = if app_id > 0 {
+                    by_app.get(&app_id).copied().unwrap_or((0, 0))
+                } else {
+                    by_app
+                        .values()
+                        .fold((0_i64, 0_i64), |acc, &(r, tx)| (acc.0 + r, acc.1 + tx))
+                };
+                (rx > 0 || tx > 0).then_some((t, rx, tx))
+            })
+            .collect();
+        pts.sort_unstable_by_key(|x| x.0);
+        pts.into_iter()
+            .map(|(ts, rx, tx)| json!({"ts": ts, "rx": rx, "tx": tx}))
+            .collect()
+    }
+
+    pub fn interfaces(&self) -> Vec<Value> {
+        let mut list: Vec<(&str, &str, i64, i64)> = self
+            .interfaces
+            .iter()
+            .map(|((name, route), &(rx, tx))| (name.as_str(), route.as_str(), rx, tx))
+            .collect();
+        list.sort_unstable_by(|a, b| (b.2 + b.3).cmp(&(a.2 + a.3)));
+        list.into_iter()
+            .map(|(name, route, rx, tx)| json!({"name": name, "route": route, "rx": rx, "tx": tx}))
+            .collect()
+    }
+}
+
 pub fn open(path: &Path) -> Result<Connection> {
     let db = Connection::open(path)?;
     db.busy_timeout(Duration::from_secs(5))?;
@@ -10,26 +85,28 @@ pub fn open(path: &Path) -> Result<Connection> {
     PRAGMA wal_autocheckpoint=1000;
     CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS apps(id INTEGER PRIMARY KEY,path TEXT UNIQUE NOT NULL,name TEXT NOT NULL,mode INTEGER NOT NULL DEFAULT 0,blocked INTEGER NOT NULL DEFAULT 0,reason TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT '');
-    CREATE TABLE IF NOT EXISTS flows(ts INTEGER NOT NULL,app INTEGER NOT NULL,pid INTEGER,service TEXT,local TEXT,src INTEGER,ip TEXT,port INTEGER,proto TEXT,route TEXT,country TEXT,rx INTEGER,tx INTEGER);
+    CREATE TABLE IF NOT EXISTS flows(ts INTEGER NOT NULL,app INTEGER NOT NULL,pid INTEGER,service TEXT,local TEXT,src INTEGER,ip TEXT NOT NULL,port INTEGER NOT NULL,proto TEXT NOT NULL,route TEXT NOT NULL,country TEXT NOT NULL DEFAULT '',rx INTEGER NOT NULL DEFAULT 0,tx INTEGER NOT NULL DEFAULT 0,hits INTEGER NOT NULL DEFAULT 1,PRIMARY KEY(app,ip,port,proto,route)) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS ftime ON flows(ts);
-    CREATE INDEX IF NOT EXISTS fapp ON flows(app,ts);
     CREATE INDEX IF NOT EXISTS froute ON flows(route,ts);
     CREATE TABLE IF NOT EXISTS daily(day TEXT,app INTEGER,route TEXT,rx INTEGER,tx INTEGER,PRIMARY KEY(day,app,route)) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS daily_app ON daily(app,day);
     CREATE TABLE IF NOT EXISTS daily_country(day TEXT,app INTEGER,country TEXT,rx INTEGER,tx INTEGER,PRIMARY KEY(day,app,country)) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS daily_country_app ON daily_country(app,day);
-    CREATE TABLE IF NOT EXISTS adapters(ts INTEGER,name TEXT,route TEXT,rx INTEGER,tx INTEGER);
-    CREATE INDEX IF NOT EXISTS adtime ON adapters(ts);
     CREATE TABLE IF NOT EXISTS paths(id INTEGER PRIMARY KEY,path TEXT NOT NULL UNIQUE);
-    CREATE TABLE IF NOT EXISTS files(ts INTEGER,app INTEGER,pid INTEGER,file INTEGER,op INTEGER);
+    CREATE TABLE IF NOT EXISTS files(ts INTEGER NOT NULL,app INTEGER NOT NULL,pid INTEGER,file INTEGER NOT NULL,op INTEGER NOT NULL,PRIMARY KEY(app,file)) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS filetime ON files(ts);
-    CREATE INDEX IF NOT EXISTS fileapp ON files(app,ts);
     CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY AUTOINCREMENT,ts INTEGER,app INTEGER,pid INTEGER,service TEXT,ip TEXT,port INTEGER,proto TEXT,route TEXT,source TEXT,bytes INTEGER,action TEXT);
     CREATE TABLE IF NOT EXISTS captures(ts INTEGER,app INTEGER,ip TEXT,data BLOB);
     CREATE INDEX IF NOT EXISTS ctime ON captures(ts);
     CREATE TABLE IF NOT EXISTS exceptions(app INTEGER,ip TEXT,until INTEGER,PRIMARY KEY(app,ip));
     CREATE TABLE IF NOT EXISTS issues(ts INTEGER,note TEXT);
     ")?;
+    let ver: i64 = db
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .unwrap_or(0);
+    if ver == 0 {
+        let _ = db.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION};"));
+    }
     Ok(db)
 }
 pub fn open_readonly(path: &Path) -> Result<Connection> {
@@ -81,37 +158,45 @@ pub fn rebuild_if_bloated(path: &Path) -> Result<bool> {
     if !path.exists() {
         return Ok(false);
     }
-    let file_size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-    let span: i64 = {
-        let ro = open_readonly(path)?;
-        ro.query_row(
-            "SELECT coalesce(max(rowid) - min(rowid), 0) FROM files",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap_or(0)
-    };
-    if span <= 250_000 && file_size <= 256 * 1024 * 1024 {
-        return Ok(false);
-    }
-
     let name = path
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("history.db");
+    let db_size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    let wal_size = fs::metadata(path.with_file_name(format!("{name}-wal")))
+        .map(|m| m.len())
+        .unwrap_or(0);
+    let mut needs_rebuild = db_size + wal_size > 32 * 1024 * 1024;
+
+    if !needs_rebuild {
+        let conn = Connection::open(path)?;
+        let _ = conn.busy_timeout(Duration::from_secs(2));
+        let ver: i64 = conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap_or(0);
+        let flows_count: i64 = conn
+            .query_row("SELECT count(*) FROM flows", [], |r| r.get(0))
+            .unwrap_or(0);
+        let files_count: i64 = conn
+            .query_row("SELECT count(*) FROM files", [], |r| r.get(0))
+            .unwrap_or(0);
+        needs_rebuild = ver < SCHEMA_VERSION || flows_count > 30_000 || files_count > 10_000;
+    }
+
+    if !needs_rebuild {
+        return Ok(false);
+    }
+
     let clean = path.with_file_name(format!("{name}.clean"));
     for suffix in ["", "-wal", "-shm"] {
-        let p = path.with_file_name(format!("{name}.clean{suffix}"));
-        let _ = fs::remove_file(p);
+        let _ = fs::remove_file(path.with_file_name(format!("{name}.clean{suffix}")));
     }
 
     {
         let clean_db = open(&clean)?;
         clean_db.execute_batch("PRAGMA synchronous=OFF;")?;
         clean_db.execute("ATTACH DATABASE ? AS old", [path.to_string_lossy().as_ref()])?;
-        let t = now();
-        let cutoff_flows = t - 2 * 86400;
-        let cutoff_adapters = t - 7 * 86400;
+        let cutoff_flows = now() - 7 * 86400;
         let tx = clean_db.unchecked_transaction()?;
         let _ = tx.execute(
             "INSERT OR IGNORE INTO main.settings SELECT key,value FROM old.settings",
@@ -130,11 +215,9 @@ pub fn rebuild_if_bloated(path: &Path) -> Result<bool> {
             [],
         );
         let _ = tx.execute(
-            "INSERT INTO main.adapters SELECT ts,name,route,rx,tx FROM old.adapters WHERE ts>=?",
-            [cutoff_adapters],
-        );
-        let _ = tx.execute(
-            "INSERT INTO main.flows SELECT ts,app,pid,service,local,src,ip,port,proto,route,country,rx,tx FROM old.flows WHERE ts>=? ORDER BY ts DESC LIMIT 150000",
+            "INSERT OR IGNORE INTO main.flows(ts,app,pid,service,local,src,ip,port,proto,route,country,rx,tx,hits)
+             SELECT ts,app,pid,service,local,src,ip,port,proto,route,coalesce(country,''),coalesce(rx,0),coalesce(tx,0),1
+             FROM old.flows WHERE ts>=? ORDER BY ts DESC LIMIT 2000",
             [cutoff_flows],
         );
         let _ = tx.execute(
@@ -150,7 +233,7 @@ pub fn rebuild_if_bloated(path: &Path) -> Result<bool> {
             [],
         );
         let _ = tx.execute(
-            "INSERT INTO main.captures SELECT ts,app,ip,data FROM old.captures ORDER BY rowid DESC LIMIT 200",
+            "INSERT INTO main.captures SELECT ts,app,ip,data FROM old.captures ORDER BY rowid DESC LIMIT 50",
             [],
         );
         let has_dc: i64 = tx
@@ -166,11 +249,15 @@ pub fn rebuild_if_bloated(path: &Path) -> Result<bool> {
         clean_db.execute_batch("DETACH DATABASE old; PRAGMA wal_checkpoint(TRUNCATE);")?;
     }
 
-    for suffix in ["", "-wal", "-shm"] {
+    for suffix in ["-wal", "-shm"] {
         let _ = fs::remove_file(path.with_file_name(format!("{name}{suffix}")));
-        if !suffix.is_empty() {
-            let _ = fs::remove_file(path.with_file_name(format!("{name}.clean{suffix}")));
-        }
+        let _ = fs::remove_file(path.with_file_name(format!("{name}.clean{suffix}")));
+    }
+    if fs::remove_file(path).is_err() {
+        let old_backup = path.with_file_name(format!("{name}.old"));
+        let _ = fs::remove_file(&old_backup);
+        let _ = fs::rename(path, &old_backup);
+        let _ = fs::remove_file(&old_backup);
     }
     fs::rename(&clean, path)?;
     Ok(true)
@@ -194,38 +281,49 @@ pub fn prune(db: &Connection) -> Result<()> {
         .earliest()
         .ok_or_else(|| anyhow!("Invalid local time"))?
         .timestamp();
-    let file_cutoff = now() - 7 * 86400;
+    let t = now();
+    let flow_cutoff = t - 30 * 86400;
+    let file_cutoff = t - 7 * 86400;
     let tx = db.unchecked_transaction()?;
-    for table in ["flows", "adapters", "alerts", "issues", "captures"] {
+    for table in ["alerts", "issues", "captures"] {
         tx.execute(&format!("DELETE FROM {table} WHERE ts<?"), [cutoff])?;
     }
-    tx.execute("DELETE FROM files WHERE ts<?", [file_cutoff])?;
-    if let Ok(Some(max_id)) = tx.query_row("SELECT max(rowid) FROM files", [], |r| r.get::<_, Option<i64>>(0)) {
-        let min_id: i64 = tx
-            .query_row("SELECT coalesce(min(rowid), 0) FROM files", [], |r| r.get(0))
-            .unwrap_or(0);
-        if max_id - min_id > 100_000 {
-            tx.execute("DELETE FROM files WHERE rowid <= ?", [max_id - 100_000])?;
-        }
+    tx.execute(
+        "DELETE FROM issues WHERE rowid NOT IN (SELECT rowid FROM issues ORDER BY rowid DESC LIMIT 50)",
+        [],
+    )?;
+    tx.execute(
+        "DELETE FROM captures WHERE rowid NOT IN (SELECT rowid FROM captures ORDER BY rowid DESC LIMIT 200)",
+        [],
+    )?;
+    tx.execute("DELETE FROM flows WHERE ts<?", [flow_cutoff])?;
+    if let Ok(cut) = tx.query_row::<i64, _, _>(
+        "SELECT ts FROM flows ORDER BY ts DESC LIMIT 1 OFFSET 15000",
+        [],
+        |r| r.get(0),
+    ) {
+        tx.execute("DELETE FROM flows WHERE ts<?", [cut])?;
     }
+    tx.execute("DELETE FROM files WHERE ts<?", [file_cutoff])?;
+    if let Ok(cut) = tx.query_row::<i64, _, _>(
+        "SELECT ts FROM files ORDER BY ts DESC LIMIT 1 OFFSET 5000",
+        [],
+        |r| r.get(0),
+    ) {
+        tx.execute("DELETE FROM files WHERE ts<?", [cut])?;
+    }
+    tx.execute("DELETE FROM paths WHERE id NOT IN (SELECT file FROM files)", [])?;
     tx.execute("DELETE FROM daily WHERE day<?", [first.to_string()])?;
     tx.execute("DELETE FROM daily_country WHERE day<?", [first.to_string()])?;
-    tx.execute("DELETE FROM exceptions WHERE until<=?", [now()])?;
-    let file_span: i64 = tx
-        .query_row("SELECT coalesce(max(rowid) - min(rowid), 0) FROM files", [], |r| r.get(0))
-        .unwrap_or(0);
-    let has_files: i64 = tx
-        .query_row("SELECT coalesce(max(rowid), 0) FROM files", [], |r| r.get(0))
-        .unwrap_or(0);
-    if has_files == 0 {
-        tx.execute("DELETE FROM paths", [])?;
-    } else if file_span <= 10_000 {
-        tx.execute("DELETE FROM paths WHERE id NOT IN (SELECT file FROM files)", [])?;
-    }
+    tx.execute("DELETE FROM exceptions WHERE until<=?", [t])?;
     tx.commit()?;
+    let _ = db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
     Ok(())
 }
 pub fn report(db: &Connection, req: &Value) -> Result<Value> {
+    report_with_live(db, req, None)
+}
+pub fn report_with_live(db: &Connection, req: &Value, live: Option<&LiveMetrics>) -> Result<Value> {
     let id = req["app"].as_i64().unwrap_or(0);
     let today = Local::now().date_naive();
     let d = match req["period"].as_str() {
@@ -278,13 +376,13 @@ pub fn report(db: &Connection, req: &Value) -> Result<Value> {
     }
     if full || view == "home" {
         result["routes"] = json!(rows(db,"SELECT route,sum(rx) rx,sum(tx) tx FROM daily WHERE day>=?1 AND (?2=0 OR app=?2) GROUP BY route",params![start,id])?);
-        result["interfaces"] = json!(rows(db,"SELECT name,route,sum(rx) rx,sum(tx) tx FROM adapters WHERE ts>=? GROUP BY name,route ORDER BY sum(rx+tx) DESC",[day])?);
+        result["interfaces"] = json!(live.map(LiveMetrics::interfaces).unwrap_or_default());
     }
     if full || view == "history" {
         result["months"] = json!(rows(db,"SELECT substr(day,1,7) month,sum(rx) rx,sum(tx) tx FROM daily WHERE (?1=0 OR app=?1) AND route IN ('Directo','VPN','Sin determinar') GROUP BY month ORDER BY month DESC",[id])?);
     }
     if full || view == "home" || (view == "apps" && id > 0) {
-        result["samples"] = json!(rows(db,"SELECT ts,sum(rx) rx,sum(tx) tx FROM flows WHERE ts>=?1 AND (?2=0 OR app=?2) AND route IN ('Directo','VPN','Sin determinar') GROUP BY ts ORDER BY ts",params![now()-60,id])?);
+        result["samples"] = json!(live.map(|l| l.samples(now(), id)).unwrap_or_default());
     }
     if full || view == "alerts" {
         result["alerts"] = json!(rows(db,"SELECT e.*,a.name,a.path,a.blocked,a.status,x.until FROM alerts e JOIN apps a ON e.app=a.id LEFT JOIN exceptions x ON x.app=e.app AND x.ip=e.ip WHERE (?1=0 OR e.app=?1) ORDER BY e.id DESC LIMIT 100",[id])?);

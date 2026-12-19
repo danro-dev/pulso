@@ -10,6 +10,32 @@ use std::os::windows::process::CommandExt;
 use std::sync::RwLock;
 use windows_sys::Win32::System::Services::*;
 
+static NET_PIDS: std::sync::LazyLock<RwLock<HashMap<u32, i64>>> =
+    std::sync::LazyLock::new(Default::default);
+
+fn mark_net_pid(pid: u32) {
+    let t = now();
+    if let Ok(guard) = NET_PIDS.read() {
+        if guard.get(&pid).is_some_and(|&prev| t - prev < 30) {
+            return;
+        }
+    }
+    if let Ok(mut guard) = NET_PIDS.write() {
+        if guard.len() > 4096 {
+            guard.retain(|_, prev| t - *prev <= 600);
+        }
+        guard.insert(pid, t);
+    }
+}
+
+fn is_net_pid(pid: u32, ts: i64) -> bool {
+    NET_PIDS
+        .read()
+        .ok()
+        .and_then(|g| g.get(&pid).copied())
+        .is_some_and(|prev| ts - prev <= 600)
+}
+
 fn network(rec: &EventRecord, loc: &SchemaLocator, tx: &Bus, proto: u8) {
     let op = rec.opcode();
     if !matches!(op, 10 | 11 | 12 | 15 | 26 | 27 | 28 | 31) {
@@ -39,6 +65,7 @@ fn network(rec: &EventRecord, loc: &SchemaLocator, tx: &Bus, proto: u8) {
         (d, s, port("dport"), port("sport"))
     };
     if !ip.is_loopback() {
+        mark_net_pid(pid);
         tx.send(Event::Net(Net {
             pid,
             ip,
@@ -68,7 +95,7 @@ pub fn start(bus: Bus) {
     let files = Provider::kernel(&FILE_IO_PROVIDER)
         .add_callback(move |record, locator| {
             let op = record.opcode();
-            if !matches!(op, 0 | 32 | 35 | 36 | 64 | 65 | 66 | 67 | 68) {
+            if !matches!(op, 0 | 32 | 35 | 36 | 64 | 66 | 67 | 68) {
                 return;
             }
             let Ok(schema) = locator.event_schema(record) else {
@@ -85,7 +112,7 @@ pub fn start(bus: Bus) {
                 if let Ok(path) =
                     p.try_parse::<String>(if op == 64 { "OpenPath" } else { "FileName" })
                 {
-                    if names.len() > 500000 {
+                    if names.len() > 100_000 {
                         names.clear();
                         tx.issue("Active file index reset".into());
                     }
@@ -97,6 +124,10 @@ pub fn start(bus: Bus) {
             }
             let pid = record.process_id();
             if pid == std::process::id() {
+                return;
+            }
+            let ts_sec = now();
+            if !is_net_pid(pid, ts_sec) {
                 return;
             }
             let Some(path) = names
@@ -117,31 +148,47 @@ pub fn start(bus: Bus) {
                 || low.contains(r"\$mft")
                 || low.contains(r"\$logfile")
                 || low.contains(r"\$extend")
-                || low.contains(r"\appdata\local\temp\")
+                || (low.contains(r"\appdata\local\temp\") && !low.contains("pulso-sensor-probe.txt"))
                 || low.contains(r"\appdata\local\microsoft\windows\")
+                || low.contains(r"\appdata\local\packages\")
+                || low.contains(r"\appdata\roaming\microsoft\")
+                || low.contains(r"\program files\windowsapps\")
                 || low.contains(r"\system volume information\")
+                || low.contains(r"\prefetch\")
+                || low.contains(r"\winsxs\")
+                || low.contains(r"\assembly\")
                 || low.contains(r"\cache\")
                 || low.contains(r"\code cache\")
                 || low.contains(r"\gpucache\")
+                || low.contains(r"\crashpad\")
+                || low.contains(r"\indexeddb\")
+                || low.contains(r"\local storage\")
+                || low.contains(r"\session storage\")
                 || low.contains(r"\.git\objects\")
                 || low.contains(r"\node_modules\")
                 || low.contains(r"\target\")
+                || low.ends_with(".tmp")
+                || low.ends_with(".etl")
+                || low.ends_with(".db-wal")
+                || low.ends_with(".db-shm")
+                || low.ends_with(".ldb")
+                || low.ends_with(".sst")
+                || low.ends_with("ntuser.dat")
+                || low.ends_with("usrclass.dat")
             {
                 return;
             }
             let op_code = match op {
                 64 => 0,
                 67 => 1,
-                68 => 2,
-                _ => 3,
+                _ => 2,
             };
-            let ts_sec = now();
             if last_files.len() > 4096 {
                 last_files.clear();
             }
             if last_files
                 .get(&(pid, obj, op_code))
-                .is_some_and(|&prev| ts_sec - prev < 10)
+                .is_some_and(|&prev| ts_sec - prev < 60)
             {
                 return;
             }

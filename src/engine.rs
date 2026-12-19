@@ -17,7 +17,10 @@ pub struct Engine {
     exceptions: HashSet<(i64, IpAddr)>,
     active: HashSet<i64>,
     armed: HashMap<i64, i64>,
-    file_recent: HashMap<(i64, i64, u8), i64>,
+    file_recent: HashMap<(i64, i64), i64>,
+    net_pids: HashMap<u32, i64>,
+    net_apps: HashSet<i64>,
+    live: Arc<std::sync::RwLock<store::LiveMetrics>>,
     tunnels: Vec<String>,
     last_problem: String,
     watch: bool,
@@ -113,15 +116,19 @@ fn is_vpn(name: &str, extra: &[String]) -> bool {
 }
 #[derive(PartialEq, Eq, Hash)]
 struct Key {
-    ts: i64,
     id: i64,
-    pid: u32,
-    local: IpAddr,
-    src: u16,
     ip: IpAddr,
     port: u16,
     proto: u8,
     route: String,
+}
+struct FlowAgg {
+    ts: i64,
+    pid: u32,
+    local: IpAddr,
+    src: u16,
+    rx: i64,
+    tx: i64,
 }
 fn protocol(p: u8) -> String {
     match p {
@@ -132,6 +139,12 @@ fn protocol(p: u8) -> String {
     }
 }
 impl Engine {
+    pub fn with_live(live: Arc<std::sync::RwLock<store::LiveMetrics>>) -> Self {
+        Self {
+            live,
+            ..Default::default()
+        }
+    }
     pub fn invalidate(&mut self) {
         self.paths.clear();
         self.apps.clear();
@@ -217,6 +230,7 @@ impl Engine {
                 self.extended = t;
                 self.services.clear();
                 self.recent.retain(|_, v| *v + 120 > t);
+                self.net_pids.retain(|_, prev| t - *prev <= 600);
                 let extra = words(&get(db, "vpn", ""));
                 self.interfaces.clear();
                 self.routes.clear();
@@ -242,25 +256,23 @@ impl Engine {
                 put(db, "riskCount", &self.rules.nets.len().to_string())?;
             }
             self.adapter.refresh(true);
-            for (name, d) in self.adapter.iter() {
-                if d.received() + d.transmitted() == 0 {
-                    continue;
-                }
-                let route = self
-                    .routes
-                    .get(name)
-                    .map(String::as_str)
-                    .unwrap_or("Sin determinar");
-                db.execute(
-                    "INSERT INTO adapters VALUES(?,?,?,?,?)",
-                    params![
-                        t,
+            if let Ok(mut live) = self.live.write() {
+                for (name, d) in self.adapter.iter() {
+                    if d.received() + d.transmitted() == 0 {
+                        continue;
+                    }
+                    let route = self
+                        .routes
+                        .get(name)
+                        .map(String::as_str)
+                        .unwrap_or("Sin determinar");
+                    live.record_adapter(
                         name,
                         route,
                         i64::try_from(d.received())?,
-                        i64::try_from(d.transmitted())?
-                    ],
-                )?;
+                        i64::try_from(d.transmitted())?,
+                    );
+                }
             }
         }
         match os::sync(&self.system, &self.rules, &mut self.rt) {
@@ -334,8 +346,11 @@ impl Engine {
             return Ok(());
         }
         let tx = db.unchecked_transaction()?;
-        let mut totals: HashMap<Key, (i64, i64)> = HashMap::new();
-        let mut seen_files: HashSet<(i64, i64, u32, i64, u8)> = HashSet::new();
+        let mut totals: HashMap<Key, FlowAgg> = HashMap::new();
+        let mut daily_totals: HashMap<(String, i64, String, String), (i64, i64)> = HashMap::new();
+        let mut live_samples: Vec<(i64, i64, String, i64, i64)> = Vec::new();
+        let mut pending_files: Vec<(i64, u32, String, u8)> = Vec::new();
+        let mut seen_files: HashSet<(i64, i64)> = HashSet::new();
         let mut file_inserts: usize = 0;
         if self.file_recent.len() > 8192 {
             self.file_recent.clear();
@@ -346,37 +361,8 @@ impl Engine {
                 Event::Issue(note) => issue(&tx, &note),
                 Event::Status(key, v) => put(&tx, key, &v)?,
                 Event::File(pid, file, op) => {
-                    if !self.watch || pid == std::process::id() || file_inserts >= 150 {
-                        continue;
-                    }
-                    let path = self.name(pid);
-                    let id = self.id(&tx, &path)?;
-                    let fid = if let Some(fid) = self.paths.get(&file) {
-                        *fid
-                    } else {
-                        if self.paths.len() >= 65536 {
-                            self.paths.clear();
-                        }
-                        tx.prepare_cached("INSERT OR IGNORE INTO paths(path) VALUES(?)")?
-                            .execute([&file])?;
-                        let fid: i64 = tx
-                            .prepare_cached("SELECT id FROM paths WHERE path=?")?
-                            .query_row([&file], |r| r.get(0))?;
-                        self.paths.insert(file, fid);
-                        fid
-                    };
-                    if self
-                        .file_recent
-                        .get(&(id, fid, op))
-                        .is_some_and(|&prev| ts - prev < 30)
-                    {
-                        continue;
-                    }
-                    if seen_files.insert((ts, id, pid, fid, op)) {
-                        self.file_recent.insert((id, fid, op), ts);
-                        file_inserts += 1;
-                        tx.prepare_cached("INSERT INTO files VALUES(?,?,?,?,?)")?
-                            .execute(params![ts, id, pid, fid, op])?;
+                    if self.watch && pid != std::process::id() {
+                        pending_files.push((ts, pid, file, op));
                     }
                 }
                 #[cfg(windows)]
@@ -394,6 +380,10 @@ impl Engine {
                     }
                     let path = self.name(n.pid);
                     let id = self.id(&tx, &path)?;
+                    self.net_pids.insert(n.pid, ts);
+                    if path != "Sin atribuir" {
+                        self.net_apps.insert(id);
+                    }
                     let route = self.route(&path, &n);
                     self.risk(&tx, &n, id, &path, &route)?;
                     if n.denied != 0 {
@@ -415,53 +405,146 @@ impl Engine {
                         tx.prepare_cached("INSERT INTO captures VALUES(?,?,?,?)")?
                             .execute(params![ts, id, n.ip.to_string(), n.packet])?;
                     }
+                    let (rx, up) = if n.send {
+                        (0_i64, i64::from(n.bytes))
+                    } else {
+                        (i64::from(n.bytes), 0_i64)
+                    };
+                    if rx > 0 || up > 0 {
+                        live_samples.push((ts, id, route.clone(), rx, up));
+                        let date = chrono::DateTime::from_timestamp(ts, 0)
+                            .unwrap_or_default()
+                            .with_timezone(&Local)
+                            .date_naive()
+                            .to_string();
+                        let country = self.intel.country(n.ip).unwrap_or_default();
+                        let d_entry = daily_totals
+                            .entry((date, id, route.clone(), country))
+                            .or_default();
+                        d_entry.0 += rx;
+                        d_entry.1 += up;
+                    }
                     let key = Key {
-                        ts,
                         id,
-                        pid: n.pid,
                         ip: n.ip,
-                        local: n.local,
-                        src: n.src,
                         port: n.port,
                         proto: n.proto,
                         route,
                     };
-                    let entry = totals.entry(key).or_default();
-                    if n.send {
-                        entry.1 += i64::from(n.bytes)
-                    } else {
-                        entry.0 += i64::from(n.bytes)
+                    let entry = totals.entry(key).or_insert_with(|| FlowAgg {
+                        ts,
+                        pid: n.pid,
+                        local: n.local,
+                        src: n.src,
+                        rx: 0,
+                        tx: 0,
+                    });
+                    if ts >= entry.ts {
+                        entry.ts = ts;
+                        entry.pid = n.pid;
+                        entry.local = n.local;
+                        entry.src = n.src;
                     }
+                    entry.rx += rx;
+                    entry.tx += up;
                 }
             }
         }
-        for (k, (rx, up)) in totals {
+        if !live_samples.is_empty() {
+            if let Ok(mut live) = self.live.write() {
+                for (ts, id, route, rx, up) in live_samples {
+                    live.record_flow(ts, id, &route, rx, up);
+                }
+            }
+        }
+        for (ts, pid, file, op) in pending_files {
+            if file_inserts >= 50 {
+                break;
+            }
+            if !self.net_pids.get(&pid).is_some_and(|&t| ts - t <= 600) {
+                let path = self.name(pid);
+                let Some(&id) = self.apps.get(&path) else {
+                    continue;
+                };
+                if !self.net_apps.contains(&id) {
+                    continue;
+                }
+            }
+            let path = self.name(pid);
+            let id = self.id(&tx, &path)?;
+            if !self.net_apps.contains(&id)
+                && !self.net_pids.get(&pid).is_some_and(|&t| ts - t <= 600)
+            {
+                continue;
+            }
+            let fid = if let Some(fid) = self.paths.get(&file) {
+                *fid
+            } else {
+                if self.paths.len() >= 65536 {
+                    self.paths.clear();
+                }
+                tx.prepare_cached("INSERT OR IGNORE INTO paths(path) VALUES(?)")?
+                    .execute([&file])?;
+                let fid: i64 = tx
+                    .prepare_cached("SELECT id FROM paths WHERE path=?")?
+                    .query_row([&file], |r| r.get(0))?;
+                self.paths.insert(file, fid);
+                fid
+            };
+            if self
+                .file_recent
+                .get(&(id, fid))
+                .is_some_and(|&prev| ts - prev < 60)
+            {
+                continue;
+            }
+            if seen_files.insert((id, fid)) {
+                self.file_recent.insert((id, fid), ts);
+                file_inserts += 1;
+                tx.prepare_cached(
+                    "INSERT INTO files(ts,app,pid,file,op) VALUES(?,?,?,?,?)
+                     ON CONFLICT(app,file) DO UPDATE SET ts=excluded.ts, pid=excluded.pid, op=excluded.op",
+                )?
+                .execute(params![ts, id, pid, fid, op])?;
+            }
+        }
+        for (k, agg) in totals {
             let country = self.intel.country(k.ip).unwrap_or_default();
-            tx.prepare_cached("INSERT INTO flows VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)")?
-                .execute(params![
-                    k.ts,
-                    k.id,
-                    k.pid,
-                    self.service(k.pid),
-                    k.local.to_string(),
-                    k.src,
-                    k.ip.to_string(),
-                    k.port,
-                    protocol(k.proto),
-                    k.route,
-                    country,
-                    rx,
-                    up
-                ])?;
-            let date = chrono::DateTime::from_timestamp(k.ts, 0)
-                .unwrap_or_default()
-                .with_timezone(&Local)
-                .date_naive()
-                .to_string();
-            tx.prepare_cached("INSERT INTO daily VALUES(?,?,?,?,?) ON CONFLICT(day,app,route) DO UPDATE SET rx=rx+excluded.rx,tx=tx+excluded.tx")?.execute(params![date,k.id,k.route,rx,up])?;
-            if !country.is_empty() && matches!(k.route.as_str(), "Directo" | "VPN" | "Sin determinar") {
+            tx.prepare_cached(
+                "INSERT INTO flows(ts,app,pid,service,local,src,ip,port,proto,route,country,rx,tx,hits)
+                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,1)
+                 ON CONFLICT(app,ip,port,proto,route) DO UPDATE SET
+                   ts=excluded.ts,
+                   pid=excluded.pid,
+                   service=excluded.service,
+                   local=excluded.local,
+                   src=excluded.src,
+                   country=CASE WHEN excluded.country!='' THEN excluded.country ELSE flows.country END,
+                   rx=flows.rx+excluded.rx,
+                   tx=flows.tx+excluded.tx,
+                   hits=flows.hits+1",
+            )?
+            .execute(params![
+                agg.ts,
+                k.id,
+                agg.pid,
+                self.service(agg.pid),
+                agg.local.to_string(),
+                agg.src,
+                k.ip.to_string(),
+                k.port,
+                protocol(k.proto),
+                k.route,
+                country,
+                agg.rx,
+                agg.tx
+            ])?;
+        }
+        for ((date, id, route, country), (rx, up)) in daily_totals {
+            tx.prepare_cached("INSERT INTO daily VALUES(?,?,?,?,?) ON CONFLICT(day,app,route) DO UPDATE SET rx=rx+excluded.rx,tx=tx+excluded.tx")?.execute(params![date, id, route, rx, up])?;
+            if !country.is_empty() && matches!(route.as_str(), "Directo" | "VPN" | "Sin determinar") {
                 tx.prepare_cached("INSERT INTO daily_country VALUES(?,?,?,?,?) ON CONFLICT(day,app,country) DO UPDATE SET rx=rx+excluded.rx,tx=tx+excluded.tx")?
-                    .execute(params![date, k.id, country, rx, up])?;
+                    .execute(params![date, id, country, rx, up])?;
             }
         }
         tx.commit()?;
